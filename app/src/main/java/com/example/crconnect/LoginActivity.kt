@@ -106,6 +106,13 @@ class LoginActivity : AppCompatActivity() {
         AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
         super.onCreate(savedInstanceState)
 
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+
         binding = ActivityLoginBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -249,7 +256,6 @@ class LoginActivity : AppCompatActivity() {
 
     private fun setupWindowDecorations() {
         val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -260,6 +266,15 @@ class LoginActivity : AppCompatActivity() {
         insetsController?.isAppearanceLightNavigationBars = !isDark
 
         KeyboardUtils.setupSmoothKeyboardHandling(this, binding.scrollViewLogin)
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val sysTop = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()).top
+            val density = resources.displayMetrics.density
+            val topPad = sysTop + (16 * density).toInt()
+            val bottomPad = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime()).bottom + (16 * density).toInt()
+            binding.scrollViewLogin.setPadding(0, topPad, 0, bottomPad)
+            insets
+        }
+        ViewCompat.requestApplyInsets(binding.root)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val shadowColor = ContextCompat.getColor(this, R.color.splash_card_shadow)
