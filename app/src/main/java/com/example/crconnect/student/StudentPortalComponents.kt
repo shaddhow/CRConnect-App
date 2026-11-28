@@ -304,6 +304,8 @@ fun TopHeader(
     }
     val displayInitials = if (initials.isNotBlank()) initials else computeInitials(name.ifBlank { "Student" })
     val isDark = LocalIsDarkTheme.current
+    val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
 
     Row(
         modifier = modifier
@@ -319,7 +321,11 @@ fun TopHeader(
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             shadowElevation = 0.dp,
-            onClick = onMenuClick
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                HapticUtils.lightClick(view)
+                onMenuClick()
+            }
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Column(
@@ -519,7 +525,11 @@ fun TopHeader(
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 shadowElevation = 0.dp,
-                onClick = onSignOutClick
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    HapticUtils.lightClick(view)
+                    onSignOutClick()
+                }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(

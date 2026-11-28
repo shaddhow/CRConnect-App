@@ -58,14 +58,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.EventAvailable
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
@@ -136,6 +142,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.filled.Star
 import com.example.crconnect.R
@@ -151,7 +158,11 @@ fun RoutineTab(
     onDaySelected: (Int) -> Unit,
     onOpenAddClass: () -> Unit,
     onCloseAddClass: () -> Unit,
-    onAddClass: (courseName: String, timeSlot: String, room: String) -> Unit,
+    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int) -> Unit,
+    onOpenEditClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteSingleClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onRevertClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
     onOpenNoticeSheet: () -> Unit = {},
     onDeleteRoutine: () -> Unit = {},
     onScannedEntriesAdded: (List<ClassEntry>) -> Unit = { _ -> },
@@ -1393,7 +1404,16 @@ fun RoutineTab(
             ) {
                 classesForSelectedDay.forEachIndexed { index, classModel ->
                     val isLive = getClassTimingStatus(uiState.selectedDayIndex, classModel.timeSlot) == ClassTimingStatus.LIVE_NOW
-                    val colorVariant = CardColorVariant.forCourse(classModel.courseName, isLive = isLive)
+                    val savedColor = classModel.colorIndex ?: remember(classModel.id, classModel.courseName) {
+                        RoutineRepository(context).getClassAccentColor(classModel.id, classModel.courseName)
+                    }
+                    val colorVariant = if (isLive) {
+                        CardColorVariant.GREEN
+                    } else if (savedColor != null) {
+                        CardColorVariant.forPaletteIndex(savedColor)
+                    } else {
+                        CardColorVariant.forCourse(classModel.courseName, isLive = false)
+                    }
                     val isLastItem = index == classesForSelectedDay.size - 1
 
                     TimelineRowItem(
@@ -1404,6 +1424,9 @@ fun RoutineTab(
                         currentTimeMillis = currentTimeMillis,
                         onAttendanceChanged = { target ->
                             onToggleAttendance(classModel.id, target, uiState.selectedDayIndex)
+                        },
+                        onEditClick = {
+                            onOpenEditClass(classModel, uiState.selectedDayIndex)
                         }
                     )
                 }
@@ -1485,7 +1508,12 @@ fun RoutineTab(
                 selectedDayIndex = uiState.selectedDayIndex,
                 onSelectDay = { dayIdx -> onDaySelected(dayIdx) },
                 existingClasses = uiState.classMap.values.flatten(),
+                classMap = uiState.classMap,
+                editingClass = uiState.editingClass,
                 onAddClass = onAddClass,
+                onUpdateClass = onUpdateClass,
+                onDeleteSingleClass = onDeleteSingleClass,
+                onRevertClass = onRevertClass,
                 onScanCamera = onScanCameraClick,
                 onChooseGallery = onChooseGalleryClick,
                 onDeleteRoutine = {
@@ -1673,7 +1701,8 @@ private fun TimelineRowItem(
     colorVariant: CardColorVariant,
     isLastItem: Boolean,
     currentTimeMillis: Long = 0L,
-    onAttendanceChanged: (String) -> Unit
+    onAttendanceChanged: (String) -> Unit,
+    onEditClick: () -> Unit = {}
 ) {
     val isDark = LocalIsDarkTheme.current
     val haptic = LocalHapticFeedback.current
@@ -1947,33 +1976,81 @@ private fun TimelineRowItem(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = codePart,
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 17.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540),
-                            lineHeight = 22.sp
-                        )
-                        if (facultyPart.isNotBlank()) {
-                            val badgeColor = colorVariant.dotColor
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(badgeColor.copy(alpha = if (isDark) 0.20f else 0.12f))
-                                    .border(1.dp, badgeColor.copy(alpha = if (isDark) 0.38f else 0.24f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 1.5.dp)
-                            ) {
-                                Text(
-                                    text = facultyPart,
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isDark) badgeColor else colorVariant.heroAccentColor
-                                )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f, fill = false)
+                        ) {
+                            Text(
+                                text = codePart,
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 17.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540),
+                                lineHeight = 22.sp
+                            )
+                            if (facultyPart.isNotBlank()) {
+                                val badgeColor = colorVariant.dotColor
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(badgeColor.copy(alpha = if (isDark) 0.20f else 0.12f))
+                                        .border(1.dp, badgeColor.copy(alpha = if (isDark) 0.38f else 0.24f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = facultyPart,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) badgeColor else colorVariant.heroAccentColor
+                                    )
+                                }
                             }
+                            if (classModel.isRescheduled) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isDark) Color(0x26F59E0B) else Color(0x18D97706))
+                                        .border(1.dp, if (isDark) Color(0x44F59E0B) else Color(0x33D97706), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = "Rescheduled",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+                                    )
+                                }
+                            }
+                        }
+
+                        // Unique Tinted Squircle Edit / Reschedule Button
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(colorVariant.dotColor.copy(alpha = if (isDark) 0.16f else 0.10f))
+                                .border(
+                                    1.dp,
+                                    colorVariant.dotColor.copy(alpha = if (isDark) 0.32f else 0.22f),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onEditClick() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Edit or reschedule class",
+                                tint = if (isDark) colorVariant.dotColor else colorVariant.heroAccentColor,
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
                     }
 
@@ -2354,6 +2431,7 @@ private fun getUpNextClassInfo(uiState: StudentPortalUiState, currentTimeMillis:
             } else if (currentMinutes < startMins) {
                 val diffMins = startMins - currentMinutes
                 val pillText = if (diffMins >= 60) "Starts in ${diffMins / 60}h ${diffMins % 60}m" else "Starts in ${diffMins}m"
+                val itemColorVariant = item.colorIndex?.let { CardColorVariant.forPaletteIndex(it) } ?: CardColorVariant.forCourse(item.courseName, isLive = false)
                 return UpNextInfo(
                     classModel = item,
                     statusLabel = "UP NEXT TODAY",
@@ -2361,7 +2439,7 @@ private fun getUpNextClassInfo(uiState: StudentPortalUiState, currentTimeMillis:
                     isHappeningNow = false,
                     roomBadgeTitle = "ROOM",
                     roomBadgeValue = extractCleanRoomNumber(item.room),
-                    colorVariant = CardColorVariant.forCourse(item.courseName, isLive = false)
+                    colorVariant = itemColorVariant
                 )
             }
         }
@@ -2447,7 +2525,7 @@ private fun getUpNextClassInfo(uiState: StudentPortalUiState, currentTimeMillis:
         }
 
         val firstClass = selectedClasses.first()
-        val variant = CardColorVariant.forCourse(firstClass.courseName, isLive = false)
+        val variant = firstClass.colorIndex?.let { CardColorVariant.forPaletteIndex(it) } ?: CardColorVariant.forCourse(firstClass.courseName, isLive = false)
         return UpNextInfo(
             classModel = firstClass,
             statusLabel = "SCHEDULED FOR ${dayName.uppercase(Locale.ROOT)}",
@@ -2589,6 +2667,17 @@ private enum class CardColorVariant(
             val scheduleVariants = listOf(BLUE, PURPLE, AMBER, CYAN, ROSE)
             return scheduleVariants[index % scheduleVariants.size]
         }
+
+        fun forPaletteIndex(index: Int): CardColorVariant {
+            return when (index) {
+                0 -> BLUE
+                1 -> GREEN
+                2 -> AMBER
+                3 -> PURPLE
+                4 -> ROSE
+                else -> BLUE
+            }
+        }
     }
 }
 
@@ -2613,20 +2702,61 @@ private fun AddClassBottomSheetContent(
     selectedDayIndex: Int = 0,
     onSelectDay: (Int) -> Unit = {},
     existingClasses: List<ClassModel> = emptyList(),
-    onAddClass: (courseName: String, timeSlot: String, room: String) -> Unit,
+    classMap: Map<Int, List<ClassModel>> = emptyMap(),
+    editingClass: ClassModel? = null,
+    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int) -> Unit,
+    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteSingleClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onRevertClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
     onScanCamera: () -> Unit,
     onChooseGallery: () -> Unit,
     onDeleteRoutine: () -> Unit,
     onShowToast: (String) -> Unit
 ) {
-    var isManualMode by remember(initialManualMode) { mutableStateOf(initialManualMode) }
-    var courseName by remember { mutableStateOf("") }
-    var faculty by remember { mutableStateOf("") }
-    var timeSlot by remember { mutableStateOf("") }
-    var room by remember { mutableStateOf("") }
-    var courseError by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val routineRepo = remember(context) { RoutineRepository(context) }
+    val isEditing = editingClass != null
+    var isManualMode by remember(initialManualMode, isEditing) { mutableStateOf(if (isEditing) true else initialManualMode) }
+    var isRescheduleMode by remember(editingClass) { mutableStateOf(editingClass?.isRescheduled == true) }
+
+    val initialCourse = remember(editingClass) {
+        editingClass?.let { cls ->
+            if (cls.courseName.contains("(")) cls.courseName.substringBefore("(").trim() else cls.courseName.trim()
+        } ?: ""
+    }
+    val initialFaculty = remember(editingClass) {
+        editingClass?.let { cls ->
+            if (cls.courseName.contains("(") && cls.courseName.contains(")")) {
+                cls.courseName.substringAfter("(").substringBefore(")").trim()
+            } else ""
+        } ?: ""
+    }
+    val initialRoom = remember(editingClass) {
+        editingClass?.let { cls ->
+            val r = cls.room.trim()
+            if (r.startsWith("Room", ignoreCase = true)) r.removePrefix("Room").trim() else r
+        } ?: ""
+    }
+    val initialTime = remember(editingClass) {
+        editingClass?.timeSlot ?: ""
+    }
+    val initialColor = remember(editingClass) {
+        editingClass?.colorIndex ?: editingClass?.let { cls ->
+            routineRepo.getClassAccentColor(cls.id, cls.courseName)
+        } ?: 0
+    }
+
+    var courseName by remember(editingClass) { mutableStateOf(initialCourse) }
+    var faculty by remember(editingClass) { mutableStateOf(initialFaculty) }
+    var timeSlot by remember(editingClass) { mutableStateOf(initialTime) }
+    var room by remember(editingClass) { mutableStateOf(initialRoom) }
+    val initialDayIndex = remember(editingClass) { selectedDayIndex }
+    var courseError by remember(editingClass) { mutableStateOf(false) }
+    var timeFormatError by remember(editingClass) { mutableStateOf<String?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-    var selectedAccentIndex by remember { mutableStateOf(0) }
+    var showSingleDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var showDeleteOptionsDialog by remember { mutableStateOf(false) }
+    var selectedAccentIndex by remember(editingClass) { mutableStateOf(initialColor.coerceIn(0, 4)) }
     val sheetScrollState = rememberScrollState()
     val isDark = LocalIsDarkTheme.current
 
@@ -2659,46 +2789,273 @@ private fun AddClassBottomSheetContent(
             .take(6)
     }
 
-    // Delete Confirmation Dialog
-    if (showDeleteConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirmDialog = false },
-            title = {
-                Text(
-                    text = "Delete Class Routine?",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            },
-            text = {
-                Text(
-                    text = "This will remove your entire class routine schedule permanently. Are you sure you want to proceed?",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDeleteConfirmDialog = false
-                        onDeleteRoutine()
+    // 1. Delete Options Dialog (Custom Themed Glass Dialog)
+    if (showDeleteOptionsDialog) {
+        RoutineThemedDialog(
+            isDark = isDark,
+            icon = Icons.Default.Delete,
+            iconTint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
+            title = "Delete Options",
+            subtitle = "Choose what you want to remove",
+            onDismiss = { showDeleteOptionsDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (editingClass != null) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (isDark) Color(0x1F3B82F6) else Color(0x100066FF),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isDark) Color(0x333B82F6) else Color(0x260066FF)
+                        ),
+                        onClick = {
+                            showDeleteOptionsDialog = false
+                            showSingleDeleteConfirmDialog = true
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (isDark) Color(0x333B82F6) else Color(0x1A0066FF)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    tint = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Remove This Class",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp,
+                                    color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = "Only remove ${editingClass.courseName} from $selectedDayName",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 11.5.sp,
+                                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                )
+                            }
+                        }
                     }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isDark) Color(0x1FEF4444) else Color(0x10DC2626),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isDark) Color(0x33EF4444) else Color(0x26DC2626)
+                    ),
+                    onClick = {
+                        showDeleteOptionsDialog = false
+                        showDeleteConfirmDialog = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (isDark) Color(0x33EF4444) else Color(0x1ADC2626)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "Remove Entire Routine",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                color = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                            )
+                            Text(
+                                text = "Permanently delete all scheduled classes",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 11.5.sp,
+                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                OutlinedButton(
+                    onClick = { showDeleteOptionsDialog = false },
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, if (isDark) Color(0xFF283A55) else Color(0xFFE2E8F0)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
                 ) {
                     Text(
-                        text = "Delete Routine",
-                        color = Color(0xFFDC2626),
-                        fontWeight = FontWeight.Bold
+                        text = "Cancel",
+                        fontFamily = PlusJakartaSansFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp,
+                        color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF334155)
                     )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancel", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    // Delete Routine Confirmation Dialog
+    if (showDeleteConfirmDialog) {
+        RoutineThemedDialog(
+            isDark = isDark,
+            icon = Icons.Default.Delete,
+            iconTint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
+            title = "Delete Entire Routine?",
+            subtitle = "This action cannot be undone",
+            onDismiss = { showDeleteConfirmDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = "This will permanently remove your entire class routine schedule across all days.",
+                    fontFamily = PlusJakartaSansFontFamily,
+                    fontSize = 13.sp,
+                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                    lineHeight = 18.sp
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showDeleteConfirmDialog = false },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, if (isDark) Color(0xFF283A55) else Color(0xFFE2E8F0)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF334155)
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            showDeleteConfirmDialog = false
+                            onDeleteRoutine()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Delete All",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
-        )
+        }
+    }
+
+    // Single Class Delete Confirmation Dialog (in Edit Mode)
+    if (showSingleDeleteConfirmDialog && editingClass != null) {
+        RoutineThemedDialog(
+            isDark = isDark,
+            icon = Icons.Default.Delete,
+            iconTint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
+            title = "Delete Class?",
+            subtitle = "Remove from $selectedDayName schedule",
+            onDismiss = { showSingleDeleteConfirmDialog = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = "Are you sure you want to remove ${editingClass.courseName} from your schedule?",
+                    fontFamily = PlusJakartaSansFontFamily,
+                    fontSize = 13.sp,
+                    color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                    lineHeight = 18.sp
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showSingleDeleteConfirmDialog = false },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, if (isDark) Color(0xFF283A55) else Color(0xFFE2E8F0)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF334155)
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            showSingleDeleteConfirmDialog = false
+                            onDeleteSingleClass(editingClass, selectedDayIndex)
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Delete",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
     }
 
     Column(
@@ -2710,12 +3067,124 @@ private fun AddClassBottomSheetContent(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Top Row: Sleek Apple-style Segmented Switcher & Safe Options
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // Top Row: In edit mode shows clean Edit header; in normal mode shows Sleek Segmented Switcher & Safe Options
+        if (isEditing) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(currentPalette.first().copy(alpha = if (isDark) 0.22f else 0.12f))
+                            .border(1.dp, currentPalette.first().copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = currentPalette.first(),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = if (isRescheduleMode) "Move / Reschedule" else "Edit Details",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isRescheduleMode) "Shift class for this week only" else "Update permanent weekly routine",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                // Delete Single Class Button in Edit Mode
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (isDark) Color(0x1FEF4444) else Color(0x14EF4444))
+                        .border(
+                            1.dp,
+                            if (isDark) Color(0x33EF4444) else Color(0x26EF4444),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { showDeleteOptionsDialog = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete Class",
+                        tint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // 2-Tab Mode Switch: Edit Routine (Permanent) vs Reschedule (This Week Only)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
+                    .border(
+                        1.dp,
+                        if (isDark) Color(0x26FFFFFF) else Color(0x14000000),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                listOf(false to "Edit Details", true to "Move / Reschedule").forEach { (resched, label) ->
+                    val selected = isRescheduleMode == resched
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(
+                                if (selected) {
+                                    if (isDark) Color(0xFF334155) else Color.White
+                                } else Color.Transparent
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { isRescheduleMode = resched },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) currentPalette.first() else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             // Segmented Control Pill Container
             Box(
                 modifier = Modifier
@@ -2848,7 +3317,13 @@ private fun AddClassBottomSheetContent(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { showDeleteConfirmDialog = true },
+                    ) {
+                        if (editingClass != null) {
+                            showDeleteOptionsDialog = true
+                        } else {
+                            showDeleteConfirmDialog = true
+                        }
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -2859,6 +3334,7 @@ private fun AddClassBottomSheetContent(
                 )
             }
         }
+    }
 
         // Symmetrical 7-Day Week Strip (No horizontal cutoff, evenly distributed)
         if (scheduleDays.isNotEmpty()) {
@@ -2912,219 +3388,129 @@ private fun AddClassBottomSheetContent(
             label = "SheetModeSwitch"
         ) { manualMode ->
             if (manualMode) {
+                var showSwapCourse by remember(editingClass, isRescheduleMode) { mutableStateOf(false) }
+
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. DYNAMIC LIVE CARD PREVIEW
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                brush = Brush.linearGradient(
-                                    colors = if (isDark) listOf(
-                                        Color(0xFF131D2E),
-                                        Color(0xFF0F172A)
-                                    ) else listOf(
-                                        Color(0xFFF8FAFD),
-                                        Color(0xFFEEF4FF)
-                                    )
+                    if (isEditing && isRescheduleMode && editingClass != null) {
+                        // Clear "Moving: ..." Summary Card for Reschedule Mode
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = currentPalette.first().copy(alpha = if (isDark) 0.14f else 0.08f),
+                            border = BorderStroke(1.dp, currentPalette.first().copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Moving: ${editingClass.courseName}",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            )
-                            .border(
-                                width = 1.2.dp,
-                                color = currentPalette.first().copy(alpha = if (isDark) 0.45f else 0.35f),
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                                Text(
+                                    text = "Current: ${editingClass.timeSlot} · ${editingClass.room}",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 11.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    } else {
+                        // 1. COMPACT CARD COLOR PALETTE PICKER (Edit Details & Add Class)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(currentPalette.first())
-                                )
-                                Text(
-                                    text = "LIVE CARD PREVIEW",
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = currentPalette.first(),
-                                    letterSpacing = 0.5.sp
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(currentPalette.first().copy(alpha = 0.12f))
-                                    .border(
-                                        0.8.dp,
-                                        currentPalette.first().copy(alpha = 0.25f),
-                                        RoundedCornerShape(8.dp)
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Text(
-                                    text = selectedDayName,
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = currentPalette.first()
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            // Left Color Accent Bar
-                            Box(
-                                modifier = Modifier
-                                    .width(4.5.dp)
-                                    .height(64.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Brush.verticalGradient(currentPalette))
+                            Text(
+                                text = "Card Color",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                accentPalettes.forEachIndexed { index, palette ->
+                                    val isSelected = selectedAccentIndex == index
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(palette))
+                                            .then(
+                                                if (isSelected) {
+                                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                                } else Modifier
+                                            )
+                                            .clickable { selectedAccentIndex = index },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (isEditing && isRescheduleMode) {
+                        // Optional "Swap to another course?" toggle in Reschedule Mode
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            onClick = { showSwapCourse = !showSwapCourse },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = if (courseName.isNotBlank()) {
-                                        if (faculty.isNotBlank()) "$courseName ($faculty)" else courseName
-                                    } else "Course Code (e.g., CSE 210)",
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (courseName.isNotBlank()) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Swap to another course?",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "Turn on only if a different course is taking this slot",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 11.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                GlassySmoothSwitch(
+                                    checked = showSwapCourse,
+                                    onCheckedChange = { showSwapCourse = it }
                                 )
-
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    // Time Chip
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isDark) Color(0x1FFFFFFF) else Color(0x0A000000))
-                                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.AccessTime,
-                                                contentDescription = null,
-                                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = timeSlot.ifBlank { "08:15 AM - 09:45 AM" },
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                        }
-                                    }
-
-                                    // Room Chip
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .background(if (isDark) Color(0x1FFFFFFF) else Color(0x0A000000))
-                                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Home,
-                                                contentDescription = null,
-                                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
-                                                modifier = Modifier.size(12.dp)
-                                            )
-                                            Text(
-                                                text = if (room.isNotBlank()) {
-                                                    if (room.startsWith("Room", ignoreCase = true)) room else "Room $room"
-                                                } else "Room TBA",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                            )
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
 
-                    // 2. CARD COLOR PALETTE PICKER
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Card Theme Accent",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            accentPalettes.forEachIndexed { index, palette ->
-                                val isSelected = selectedAccentIndex == index
-                                Box(
-                                    modifier = Modifier
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(Brush.linearGradient(palette))
-                                        .then(
-                                            if (isSelected) {
-                                                Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                            } else Modifier
-                                        )
-                                        .clickable { selectedAccentIndex = index },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isSelected) {
-                                        Icon(
-                                            imageVector = Icons.Default.Check,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 3. RECENT COURSES QUICK FILL CHIPS
-                    if (recentCourses.isNotEmpty()) {
+                    // Show Quick Fill only when adding a new class OR when Swap Course is toggled on in Reschedule
+                    if ((!isEditing || (isRescheduleMode && showSwapCourse)) && recentCourses.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 text = "Quick Fill from Routine",
@@ -3175,71 +3561,214 @@ private fun AddClassBottomSheetContent(
                         }
                     }
 
-                    // 4. COURSE CODE & FACULTY INPUT ROW
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        OutlinedTextField(
-                            value = courseName,
-                            onValueChange = {
-                                courseName = it
-                                if (it.isNotBlank()) courseError = false
-                            },
-                            singleLine = true,
-                            isError = courseError,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            label = { Text("Course Code") },
-                            placeholder = { Text("e.g., CSE 210") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Description,
-                                    contentDescription = null,
-                                    tint = currentPalette.first(),
-                                    modifier = Modifier.size(18.dp)
+                    // Show Course & Faculty inputs in Add/Edit Details, OR when Swap Course is ON in Reschedule
+                    if (!isEditing || !isRescheduleMode || showSwapCourse) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            OutlinedTextField(
+                                value = courseName,
+                                onValueChange = {
+                                    courseName = it
+                                    if (it.isNotBlank()) courseError = false
+                                },
+                                singleLine = true,
+                                isError = courseError,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                label = { Text("Course Code") },
+                                placeholder = { Text("e.g., CSE 210") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = currentPalette.first(),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                modifier = Modifier.weight(1.3f),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = currentPalette.first(),
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                    errorBorderColor = Color(0xFFDC2626),
+                                    focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
+                                    unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
                                 )
-                            },
-                            modifier = Modifier.weight(1.3f),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = currentPalette.first(),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                errorBorderColor = Color(0xFFDC2626),
-                                focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
                             )
-                        )
 
-                        OutlinedTextField(
-                            value = faculty,
-                            onValueChange = { faculty = it },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            label = { Text("Faculty") },
-                            placeholder = { Text("e.g., MDSS") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = currentPalette.first(),
-                                    modifier = Modifier.size(18.dp)
+                            OutlinedTextField(
+                                value = faculty,
+                                onValueChange = { faculty = it },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                                label = { Text("Faculty") },
+                                placeholder = { Text("e.g., MDSS") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Person,
+                                        contentDescription = null,
+                                        tint = currentPalette.first(),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                modifier = Modifier.weight(0.9f),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = currentPalette.first(),
+                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                                    focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
+                                    unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
                                 )
-                            },
-                            modifier = Modifier.weight(0.9f),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = currentPalette.first(),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
                             )
-                        )
+                        }
+
+                        if (courseError) {
+                            Text(
+                                text = "Please enter the course name",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.sp,
+                                color = Color(0xFFDC2626),
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
                     }
 
-                    if (courseError) {
+                    // Show Popular Time Slots only when Adding OR Rescheduling (hidden in Edit Details for cleanliness)
+                    if (!isEditing || isRescheduleMode) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Popular Time Slots",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                popularTimeSlots.forEach { slot ->
+                                    val isSelected = timeSlot == slot
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (isSelected) (if (isDark) Color(0xFF1E3A8A) else Color(0xFFDBEAFE))
+                                                else (if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (isSelected) (if (isDark) Color(0xFF60A5FA) else Color(0xFF3B82F6))
+                                                else Color.Transparent,
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .clickable { timeSlot = slot }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = slot,
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) (if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8))
+                                            else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 6. TIME SLOT (Full Width so time never clips) & ROOM NO
+                    OutlinedTextField(
+                        value = timeSlot,
+                        onValueChange = { timeSlot = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        label = { Text("Time Slot") },
+                        placeholder = { Text("08:15 AM - 09:45 AM") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.AccessTime,
+                                contentDescription = null,
+                                tint = currentPalette.first(),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = currentPalette.first(),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
+                            unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = room,
+                        onValueChange = { room = it },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        label = { Text("Room No") },
+                        placeholder = { Text("Room 602") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Home,
+                                contentDescription = null,
+                                tint = currentPalette.first(),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = currentPalette.first(),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+                            focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
+                            unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
+                        )
+                    )
+
+                    // 7. Conflict Detection & No-Change Check
+                    val effectiveSlot = timeSlot.ifBlank {
+                        if (isEditing && editingClass != null) editingClass.timeSlot else "08:15 AM - 09:45 AM"
+                    }
+                    val parsedStart = startMinutes(effectiveSlot)
+                    val parsedEnd = endMinutes(effectiveSlot)
+                    val isTimeValid = (effectiveSlot.contains("-") || effectiveSlot.contains("–")) &&
+                        parsedStart in 0..1440 && parsedEnd in 0..1440 && parsedStart < parsedEnd
+
+                    val conflictingClass = remember(classMap, selectedDayIndex, effectiveSlot, editingClass?.id, isTimeValid) {
+                        if (!isTimeValid) null
+                        else {
+                            (classMap[selectedDayIndex] ?: emptyList()).firstOrNull { existing ->
+                                if (editingClass != null && existing.id == editingClass.id) return@firstOrNull false
+                                val exStart = startMinutes(existing.timeSlot)
+                                val exEnd = endMinutes(existing.timeSlot)
+                                parsedStart < exEnd && parsedEnd > exStart
+                            }
+                        }
+                    }
+
+                    val hasChanges = if (!isEditing) {
+                        true
+                    } else {
+                        selectedDayIndex != initialDayIndex ||
+                            courseName.trim() != initialCourse ||
+                            faculty.trim() != initialFaculty ||
+                            timeSlot.trim() != initialTime ||
+                            room.trim() != initialRoom ||
+                            selectedAccentIndex != initialColor
+                    }
+
+                    if (timeFormatError != null) {
                         Text(
-                            text = "Please enter the course name",
+                            text = timeFormatError!!,
                             fontFamily = PlusJakartaSansFontFamily,
                             fontSize = 12.sp,
                             color = Color(0xFFDC2626),
@@ -3247,117 +3776,83 @@ private fun AddClassBottomSheetContent(
                         )
                     }
 
-                    // 5. POPULAR TIME SLOTS CHIPS
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "Popular Time Slots",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    if (conflictingClass != null) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isDark) Color(0x26EF4444) else Color(0x14DC2626),
+                            border = BorderStroke(1.dp, if (isDark) Color(0x44EF4444) else Color(0x33DC2626)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            popularTimeSlots.forEach { slot ->
-                                val isSelected = timeSlot == slot
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(
-                                            if (isSelected) (if (isDark) Color(0xFF1E3A8A) else Color(0xFFDBEAFE))
-                                            else (if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isSelected) (if (isDark) Color(0xFF60A5FA) else Color(0xFF3B82F6))
-                                            else Color.Transparent,
-                                            RoundedCornerShape(10.dp)
-                                        )
-                                        .clickable { timeSlot = slot }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                                ) {
-                                    Text(
-                                        text = slot,
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) (if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8))
-                                        else MaterialTheme.colorScheme.onSurface
-                                    )
-                                }
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Time conflict with ${conflictingClass.courseName} (${conflictingClass.timeSlot})",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+                                )
                             }
                         }
                     }
 
-                    // 6. TIME & ROOM INPUT ROW
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = timeSlot,
-                            onValueChange = { timeSlot = it },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                            label = { Text("Time Slot") },
-                            placeholder = { Text("08:15 AM - 09:45 AM") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.AccessTime,
-                                    contentDescription = null,
-                                    tint = currentPalette.first(),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            modifier = Modifier.weight(1.2f),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = currentPalette.first(),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                            )
-                        )
-
-                        OutlinedTextField(
-                            value = room,
-                            onValueChange = { room = it },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            label = { Text("Room No") },
-                            placeholder = { Text("Room 602") },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Default.Home,
-                                    contentDescription = null,
-                                    tint = currentPalette.first(),
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            },
-                            modifier = Modifier.weight(0.9f),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = currentPalette.first(),
-                                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                            )
-                        )
-                    }
-
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // 7. PRIMARY SAVE BUTTON
+                    if (isEditing && editingClass?.isRescheduled == true) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isDark) Color(0x1FF59E0B) else Color(0x14D97706),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDark) Color(0x44F59E0B) else Color(0x33D97706)
+                            ),
+                            onClick = { onRevertClass(editingClass, selectedDayIndex) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = null,
+                                    tint = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Revert to Original Routine",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+                                )
+                            }
+                        }
+                    }
+
+                    val canSubmit = hasChanges && conflictingClass == null
+
+                    // 8. PRIMARY SAVE BUTTON
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
+                            .alpha(if (canSubmit) 1f else 0.45f)
                             .shadow(
-                                elevation = 6.dp,
+                                elevation = if (canSubmit) 6.dp else 0.dp,
                                 shape = RoundedCornerShape(14.dp),
                                 ambientColor = currentPalette.first().copy(alpha = 0.45f),
                                 spotColor = currentPalette.first().copy(alpha = 0.45f)
@@ -3366,6 +3861,19 @@ private fun AddClassBottomSheetContent(
                             .background(brush = Brush.linearGradient(colors = currentPalette))
                             .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
                             .clickable {
+                                if (!hasChanges) {
+                                    onShowToast("No changes made")
+                                    return@clickable
+                                }
+                                if (!isTimeValid) {
+                                    timeFormatError = "Use format like 08:15 AM - 09:45 AM"
+                                    return@clickable
+                                }
+                                timeFormatError = null
+                                if (conflictingClass != null) {
+                                    onShowToast("Slot already has ${conflictingClass.courseName}")
+                                    return@clickable
+                                }
                                 if (courseName.isBlank()) {
                                     courseError = true
                                 } else {
@@ -3380,11 +3888,24 @@ private fun AddClassBottomSheetContent(
                                     } else {
                                         courseName.trim()
                                     }
-                                    onAddClass(
-                                        fullDisplay,
-                                        timeSlot.ifBlank { "08:15 AM - 09:45 AM" },
-                                        room.ifBlank { "Room TBA" }
-                                    )
+                                    if (isEditing && editingClass != null) {
+                                        onUpdateClass(
+                                            editingClass,
+                                            fullDisplay,
+                                            effectiveSlot,
+                                            room.ifBlank { editingClass.room },
+                                            selectedDayIndex,
+                                            selectedAccentIndex,
+                                            isRescheduleMode
+                                        )
+                                    } else {
+                                        onAddClass(
+                                            fullDisplay,
+                                            effectiveSlot,
+                                            room.ifBlank { "Room TBA" },
+                                            selectedAccentIndex
+                                        )
+                                    }
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -3400,7 +3921,11 @@ private fun AddClassBottomSheetContent(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Save Class to Schedule",
+                                text = when {
+                                    isEditing && isRescheduleMode -> "Confirm Reschedule"
+                                    isEditing -> "Save Changes"
+                                    else -> "Save Class to Schedule"
+                                },
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
@@ -4165,6 +4690,109 @@ fun RoutineDayEmptyCard(
     }
 }
 
+@Composable
+private fun RoutineThemedDialog(
+    isDark: Boolean,
+    icon: ImageVector,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val dialogBg = if (isDark) Color(0xFF131B2E) else Color.White
+    val dialogBorder = if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.90f)
+                .wrapContentHeight()
+                .shadow(
+                    elevation = if (isDark) 24.dp else 18.dp,
+                    shape = RoundedCornerShape(28.dp),
+                    spotColor = iconTint.copy(alpha = if (isDark) 0.25f else 0.15f)
+                ),
+            shape = RoundedCornerShape(28.dp),
+            color = dialogBg,
+            border = BorderStroke(1.dp, dialogBorder)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(iconTint.copy(alpha = if (isDark) 0.18f else 0.12f))
+                                .border(1.dp, iconTint.copy(alpha = 0.28f), RoundedCornerShape(13.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                text = title,
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+                            )
+                            Text(
+                                text = subtitle,
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 11.5.sp,
+                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.size(34.dp),
+                        shape = CircleShape,
+                        color = if (isDark) Color(0xFF192339) else Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, dialogBorder),
+                        onClick = onDismiss
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close",
+                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                content()
+            }
+        }
+    }
+}
+
 @Preview(showBackground = true)
 @Composable
 fun RoutineTabPreview() {
@@ -4187,7 +4815,10 @@ fun RoutineTabPreview() {
                 onDaySelected = {},
                 onOpenAddClass = {},
                 onCloseAddClass = {},
-                onAddClass = { _, _, _ -> },
+                onAddClass = { _, _, _, _ -> },
+                onOpenEditClass = { _, _ -> },
+                onUpdateClass = { _, _, _, _, _, _, _ -> },
+                onDeleteSingleClass = { _, _ -> },
                 onShowToast = {}
             )
         }

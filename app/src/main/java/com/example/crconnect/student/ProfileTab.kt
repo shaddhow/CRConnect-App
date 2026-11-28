@@ -2499,7 +2499,9 @@ fun ProfileTab(
                             modifier = Modifier.padding(start = 4.dp, top = 2.dp)
                         )
 
-                        var hapticsEnabled by remember { mutableStateOf(true) }
+                        var hapticsEnabled by remember {
+                            mutableStateOf(com.example.crconnect.core.utils.HapticUtils.isHapticsEnabled(context))
+                        }
                         val primaryAccent = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
                         val emeraldAccent = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
 
@@ -2626,7 +2628,10 @@ fun ProfileTab(
                                     }
                                     GlassySmoothSwitch(
                                         checked = hapticsEnabled,
-                                        onCheckedChange = { hapticsEnabled = it }
+                                        onCheckedChange = {
+                                            hapticsEnabled = it
+                                            com.example.crconnect.core.utils.HapticUtils.setHapticsEnabled(context, it)
+                                        }
                                     )
                                 }
                             }

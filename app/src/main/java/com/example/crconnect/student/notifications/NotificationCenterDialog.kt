@@ -22,7 +22,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import com.example.crconnect.core.utils.HapticUtils
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +48,8 @@ fun NotificationCenterDialog(
     onOpenSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val haptic = LocalHapticFeedback.current
     val isDark = LocalIsDarkTheme.current
     val portalGradient = getPortalGradient(isDark)
     var notifications by remember { mutableStateOf(NotificationRepository.getNotifications(context)) }
@@ -87,7 +93,11 @@ fun NotificationCenterDialog(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    onClick = onDismiss
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        HapticUtils.lightClick(view)
+                        onDismiss()
+                    }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -298,7 +308,11 @@ fun NotificationCenterDialog(
                                     1.dp,
                                     if (isSelected) Color.Transparent else MaterialTheme.colorScheme.outline
                                 ),
-                                onClick = { selectedFilter = filter },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    HapticUtils.lightClick(view)
+                                    selectedFilter = filter
+                                },
                                 modifier = Modifier.height(34.dp)
                             ) {
                                 Box(
@@ -361,6 +375,8 @@ fun NotificationCenterDialog(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isDark) Color(0x1FEF4444) else Color(0x14DC2626),
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    HapticUtils.lightClick(view)
                                     NotificationRepository.clearAll(context)
                                     notifications = emptyList()
                                 }
