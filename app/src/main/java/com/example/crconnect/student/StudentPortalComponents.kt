@@ -286,6 +286,7 @@ fun TopHeader(
     profileImageUrl: String = "",
     isCr: Boolean = false,
     isProfileTab: Boolean = false,
+    unreadNotificationCount: Int = 0,
     onMenuClick: () -> Unit,
     onAvatarClick: () -> Unit,
     onSignOutClick: () -> Unit,
@@ -311,22 +312,54 @@ fun TopHeader(
             .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. Menu Button: 44dp x 44dp, 24dp ic_menu icon
+        // 1. Menu Button: 44dp x 44dp Rounded Squircle with bespoke staggered lines + unread dot
         Surface(
             modifier = Modifier.size(44.dp),
-            shape = CircleShape,
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             shadowElevation = 0.dp,
             onClick = onMenuClick
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_menu),
-                    contentDescription = "Open menu",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp)
-                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.5.dp),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(2.2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(13.dp)
+                            .height(2.2.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(2.2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface)
+                    )
+                }
+
+                if (unreadNotificationCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-7).dp, y = 7.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                    )
+                }
             }
         }
 

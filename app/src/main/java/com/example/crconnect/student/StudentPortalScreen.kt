@@ -246,6 +246,7 @@ fun StudentPortalScreen(
                         profileImageUrl = uiState.profile.profileImageUrl,
                         isCr = uiState.isCr,
                         isProfileTab = isProfileTab,
+                        unreadNotificationCount = unreadNotificationCount,
                         onMenuClick = {
                             coroutineScope.launch { drawerState.open() }
                         },

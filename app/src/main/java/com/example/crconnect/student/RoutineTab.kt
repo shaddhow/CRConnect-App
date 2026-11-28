@@ -1174,9 +1174,15 @@ fun RoutineTab(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(if (isDark) Color(0xFF111827) else Color.White)
-                .border(1.dp, if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000), RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    if (isDark) Color(0xAA0F172A) else Color(0xD9FFFFFF)
+                )
+                .border(
+                    1.dp,
+                    if (isDark) Color(0x1AFFFFFF) else Color(0x12000000),
+                    RoundedCornerShape(24.dp)
+                )
                 .pointerInput(uiState.scheduleDays, uiState.selectedDayIndex) {
                     detectHorizontalDragGestures(
                         onDragStart = { dragOffsetX = 0f },
@@ -1208,29 +1214,38 @@ fun RoutineTab(
                         }
                     )
                 }
-                .padding(16.dp)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Week Header Row
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Minimal Airy Header Row
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text(
                             text = uiState.weekLabel,
                             fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 14.5.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDark) Color(0xFFE2E8F0) else Color(0xFF0F172A)
+                            color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$totalWeekClasses class${if (totalWeekClasses == 1) "" else "es"} · $offDaysCount off",
+                            text = "· $totalWeekClasses classes",
                             fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (isDark) Color(0xFF6B7F9E) else Color(0xFF64748B)
+                            color = if (isDark) Color(0xFF64748B) else Color(0xFF64748B),
+                            maxLines = 1
                         )
                     }
 
@@ -1241,14 +1256,9 @@ fun RoutineTab(
                         if (showTodayJump) {
                             Box(
                                 modifier = Modifier
-                                    .height(30.dp)
-                                    .clip(RoundedCornerShape(9.dp))
+                                    .height(28.dp)
+                                    .clip(CircleShape)
                                     .background(if (isDark) Color(0x263B82F6) else Color(0x140066FF))
-                                    .border(
-                                        1.dp,
-                                        if (isDark) Color(0x443B82F6) else Color(0x260066FF),
-                                        RoundedCornerShape(9.dp)
-                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         HapticUtils.lightClick(view)
@@ -1263,7 +1273,7 @@ fun RoutineTab(
                                 Text(
                                     text = "Today",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 11.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
                                 )
@@ -1272,9 +1282,9 @@ fun RoutineTab(
 
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (isDark) Color(0xFF1A2234) else Color(0xFFF1F5FB))
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color(0x14FFFFFF) else Color(0x0A000000))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     HapticUtils.lightClick(view)
@@ -1285,16 +1295,16 @@ fun RoutineTab(
                             Icon(
                                 imageVector = Icons.Default.ChevronLeft,
                                 contentDescription = "Prev week",
-                                tint = if (isDark) Color(0xFF6B7F9E) else Color(0xFF8898B0),
-                                modifier = Modifier.size(18.dp)
+                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                modifier = Modifier.size(17.dp)
                             )
                         }
 
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (isDark) Color(0xFF1A2234) else Color(0xFFF1F5FB))
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(if (isDark) Color(0x14FFFFFF) else Color(0x0A000000))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     HapticUtils.lightClick(view)
@@ -1305,16 +1315,16 @@ fun RoutineTab(
                             Icon(
                                 imageVector = Icons.Default.ChevronRight,
                                 contentDescription = "Next week",
-                                tint = if (isDark) Color(0xFF6B7F9E) else Color(0xFF8898B0),
-                                modifier = Modifier.size(18.dp)
+                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                                modifier = Modifier.size(17.dp)
                             )
                         }
                     }
                 }
 
-                // 7 Days Grid Row
+                // Borderless Floating 7-Day Strip
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     uiState.scheduleDays.forEach { day ->
@@ -1536,28 +1546,26 @@ private fun DayCellItem(
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
 
-    val cellShape = RoundedCornerShape(14.dp)
+    val cellShape = RoundedCornerShape(22.dp)
     val bgModifier = when {
         isSelected -> Modifier
             .shadow(
-                elevation = if (isDark) 6.dp else 8.dp,
+                elevation = if (isDark) 8.dp else 10.dp,
                 shape = cellShape,
                 ambientColor = Color(0x660066FF),
                 spotColor = Color(0x660066FF)
             )
             .clip(cellShape)
             .background(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF1D4ED8), Color(0xFF0066FF))
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF2563EB), Color(0xFF0066FF))
                 )
             )
         isToday -> Modifier
             .clip(cellShape)
-            .background(if (isDark) Color(0x1F3B82F6) else Color(0x120066FF))
-            .border(1.2.dp, if (isDark) Color(0x6660A5FA) else Color(0x550066FF), cellShape)
+            .border(1.2.dp, if (isDark) Color(0x8860A5FA) else Color(0x660066FF), cellShape)
         else -> Modifier
             .clip(cellShape)
-            .background(Color.Transparent)
     }
 
     val dayNameColor by animateColorAsState(
@@ -1617,38 +1625,39 @@ private fun DayCellItem(
                 lineHeight = 18.sp
             )
 
-            // Smart Class-Load & Attendance Dots (up to 4 dots, or dash for off-day)
+            // Proportional Mini Workload Bar (unique visual indicator)
             if (dayClasses.isEmpty()) {
                 Box(
                     modifier = Modifier
-                        .padding(vertical = 1.dp)
-                        .size(width = 10.dp, height = 2.5.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .size(4.dp)
+                        .clip(CircleShape)
                         .background(
                             if (isSelected) Color.White.copy(alpha = 0.45f)
-                            else if (isDark) Color(0xFF2A3A52) else Color(0xFFCBD5E1)
+                            else if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1)
                         )
                 )
             } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    dayClasses.take(4).forEach { cls ->
-                        val dotColor = when (cls.attendanceState) {
-                            "attended" -> if (isSelected) Color(0xFF86EFAC) else Color(0xFF10B981)
-                            "missed" -> if (isSelected) Color(0xFFFCA5A5) else Color(0xFFEF4444)
-                            else -> if (isSelected) Color.White.copy(alpha = 0.9f)
-                            else if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(4.dp)
-                                .clip(CircleShape)
-                                .background(dotColor)
-                        )
-                    }
+                val barWidth = when {
+                    dayClasses.size >= 3 -> 22.dp
+                    dayClasses.size == 2 -> 15.dp
+                    else -> 9.dp
                 }
+                val hasMissed = dayClasses.any { it.attendanceState == "missed" }
+                val allAttended = dayClasses.all { it.attendanceState == "attended" }
+                val barColor = when {
+                    allAttended -> if (isSelected) Color(0xFF86EFAC) else Color(0xFF10B981)
+                    hasMissed -> if (isSelected) Color(0xFFFCA5A5) else Color(0xFFEF4444)
+                    isSelected -> Color.White.copy(alpha = 0.92f)
+                    isDark -> Color(0xFF60A5FA)
+                    else -> Color(0xFF0066FF)
+                }
+                Box(
+                    modifier = Modifier
+                        .width(barWidth)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(barColor)
+                )
             }
         }
     }
