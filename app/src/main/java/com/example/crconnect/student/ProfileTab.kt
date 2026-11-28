@@ -2371,8 +2371,9 @@ fun ProfileTab(
                                             .background(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
                                             .border(1.5.dp, Color(0xFF0066FF).copy(alpha = 0.5f), CircleShape)
                                     ) {
-                                        key(profile.profileImageUrl) {
-                                            val bitmap = remember(profile.profileImageUrl) {
+                                        val imgVersion = ProfileImageCacheHelper.cacheVersion
+                                        key(profile.profileImageUrl, imgVersion) {
+                                            val bitmap = remember(profile.profileImageUrl, imgVersion) {
                                                 ProfileImageCacheHelper.loadBitmapFromPathOrBase64(profile.profileImageUrl)
                                             }
 
@@ -2387,11 +2388,15 @@ fun ProfileTab(
                                                 AndroidView(
                                                     factory = { ctx ->
                                                         ImageView(ctx).apply {
+                                                            layoutParams = android.view.ViewGroup.LayoutParams(
+                                                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                                            )
                                                             scaleType = ImageView.ScaleType.CENTER_CROP
-                                                            Glide.with(ctx)
+                                                            Glide.with(this)
                                                                 .load(profile.profileImageUrl)
                                                                 .circleCrop()
-                                                                .signature(ObjectKey(profile.profileImageUrl))
+                                                                .signature(ObjectKey("${profile.profileImageUrl}_$imgVersion"))
                                                                 .into(this)
                                                         }
                                                     },
@@ -2464,121 +2469,58 @@ fun ProfileTab(
                             }
                         }
 
-                        // 2. Visual Theme & Display Card
+                        // 2. Appearance Section (directly on surface—no double box!)
+                        Text(
+                            text = "APPEARANCE",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        )
+
+                        GlassySegmentedThemeSwitcher(
+                            selectedTheme = themeMode,
+                            onThemeSelected = { mode ->
+                                onThemeModeSelected(mode)
+                            },
+                            isDark = isDark
+                        )
+
+                        // 3. Account & Preferences Section (unified clean card, cohesive blue/emerald accents)
+                        Text(
+                            text = "ACCOUNT & PREFERENCES",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        )
+
+                        var hapticsEnabled by remember { mutableStateOf(true) }
+                        val primaryAccent = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                        val emeraldAccent = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = if (isDark) Color(0xFF131B2E) else Color.White,
                             border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 4.dp
+                            shadowElevation = if (isDark) 0.dp else 2.dp
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFF8B5CF6).copy(alpha = if (isDark) 0.2f else 0.12f))
-                                            .border(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Palette,
-                                            contentDescription = null,
-                                            tint = Color(0xFF8B5CF6),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "Appearance & Theme",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Select your preferred visual interface mode",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 11.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                GlassySegmentedThemeSwitcher(
-                                    selectedTheme = themeMode,
-                                    onThemeSelected = { mode ->
-                                        onThemeModeSelected(mode)
-                                    },
-                                    isDark = isDark
-                                )
-                            }
-                        }
-
-                        // 3. Account & Security Card with Glassy Capsules
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            color = if (isDark) Color(0xFF131B2E) else Color.White,
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 4.dp
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFF0066FF).copy(alpha = if (isDark) 0.2f else 0.12f))
-                                            .border(1.dp, Color(0xFF0066FF).copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Security,
-                                            contentDescription = null,
-                                            tint = Color(0xFF0066FF),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "Account & Security",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Biometrics, password reset & profile photo",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 11.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
                                 GlassyActionRow(
                                     icon = Icons.Default.Lock,
-                                    iconTint = Color(0xFF10B981),
-                                    title = "Security Settings & Biometrics",
-                                    subtitle = "Biometric lock, password reset & student vault",
+                                    iconTint = emeraldAccent,
+                                    title = "Security & Biometrics",
+                                    subtitle = "Lock, password & vault",
                                     onClick = { onSecuritySettings() },
                                     isDark = isDark
                                 )
@@ -2586,72 +2528,10 @@ fun ProfileTab(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(start = 48.dp)
                                         .height(1.dp)
                                         .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
                                 )
-
-                                GlassyActionRow(
-                                    icon = Icons.Default.CameraAlt,
-                                    iconTint = Color(0xFF0066FF),
-                                    title = "Change Profile Picture",
-                                    subtitle = "Upload custom photo from camera or gallery",
-                                    onClick = { onEditProfilePicture() },
-                                    isDark = isDark
-                                )
-                            }
-                        }
-
-                        // 4. Alerts & Tactile Preferences
-                        var hapticsEnabled by remember { mutableStateOf(true) }
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            color = if (isDark) Color(0xFF131B2E) else Color.White,
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 4.dp
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFFF59E0B).copy(alpha = if (isDark) 0.2f else 0.12f))
-                                            .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Notifications,
-                                            contentDescription = null,
-                                            tint = Color(0xFFF59E0B),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = "Alerts & Preferences",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = "Push alerts and physical tactile feedback",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 11.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -2659,7 +2539,9 @@ fun ProfileTab(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Row(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { showNotificationSettingsDialog = true },
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
@@ -2667,30 +2549,26 @@ fun ProfileTab(
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFFF59E0B).copy(alpha = if (isDark) 0.2f else 0.1f))
-                                                .border(1.dp, Color(0xFFF59E0B).copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
+                                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Notifications,
                                                 contentDescription = null,
-                                                tint = Color(0xFFF59E0B),
+                                                tint = primaryAccent,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                        Column(
-                                            modifier = Modifier.clickable { showNotificationSettingsDialog = true },
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                             Text(
                                                 text = "Class & Routine Alerts",
                                                 fontFamily = PlusJakartaSansFontFamily,
                                                 fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.Bold,
+                                                fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
-                                                text = "Tap to customize 15m alerts, morning briefing & safety",
+                                                text = "Tap to customize",
                                                 fontFamily = PlusJakartaSansFontFamily,
                                                 fontSize = 11.5.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2709,6 +2587,7 @@ fun ProfileTab(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(start = 48.dp)
                                         .height(1.dp)
                                         .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
                                 )
@@ -2727,32 +2606,23 @@ fun ProfileTab(
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF8B5CF6).copy(alpha = if (isDark) 0.2f else 0.1f))
-                                                .border(1.dp, Color(0xFF8B5CF6).copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
+                                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Vibration,
                                                 contentDescription = null,
-                                                tint = Color(0xFF8B5CF6),
+                                                tint = primaryAccent,
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = "Tactile Haptics",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Vibration feedback on tab switches & taps",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.5.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                                        Text(
+                                            text = "Tactile Haptics",
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
                                     GlassySmoothSwitch(
                                         checked = hapticsEnabled,
@@ -2762,88 +2632,17 @@ fun ProfileTab(
                             }
                         }
 
-                        // 5. Routine Data & Cache Management
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            color = if (isDark) Color(0xFF131B2E) else Color.White,
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 4.dp
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF06B6D4).copy(alpha = if (isDark) 0.2f else 0.12f))
-                                                .border(1.dp, Color(0xFF06B6D4).copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.CloudSync,
-                                                contentDescription = null,
-                                                tint = Color(0xFF06B6D4),
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = "Sync Routine Schedule",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 13.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Clear offline cache and refresh routine",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.5.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
+                        // 4. Data & Support Section
+                        Text(
+                            text = "DATA & SUPPORT",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                        )
 
-                                    Surface(
-                                        modifier = Modifier.clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            try {
-                                                RoutineRepository(context).clearEntries()
-                                            } catch (e: Exception) {}
-                                            ToastHelper.show(context, "Routine schedule refreshed from server")
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = Color(0xFF06B6D4).copy(alpha = if (isDark) 0.18f else 0.1f),
-                                        border = BorderStroke(1.dp, Color(0xFF06B6D4).copy(alpha = 0.3f))
-                                    ) {
-                                        Text(
-                                            text = "Re-Sync",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF06B6D4),
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // 6. University Portal & Support Card
                         val isUpdateAvailable = uiState.isUpdateAvailable
                         val updateUrl = uiState.updateUrl
                         val latestTag = uiState.latestVersionName.ifBlank { "v1.2.0" }
@@ -2861,58 +2660,86 @@ fun ProfileTab(
 
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = if (isDark) Color(0xFF131B2E) else Color.White,
                             border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 4.dp
+                            shadowElevation = if (isDark) 0.dp else 2.dp
                         ) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                // Sync Routine Schedule Row
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(Color(0xFF2563EB).copy(alpha = if (isDark) 0.2f else 0.12f))
-                                            .border(1.dp, Color(0xFF2563EB).copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-                                        contentAlignment = Alignment.Center
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Default.School,
-                                            contentDescription = null,
-                                            tint = Color(0xFF2563EB),
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                    Column {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.CloudSync,
+                                                contentDescription = null,
+                                                tint = primaryAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                         Text(
-                                            text = "Portal & Support",
+                                            text = "Sync Routine Schedule",
                                             fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
+                                    }
+
+                                    Surface(
+                                        modifier = Modifier.clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            try {
+                                                RoutineRepository(context).clearEntries()
+                                            } catch (e: Exception) {}
+                                            ToastHelper.show(context, "Routine schedule refreshed from server")
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)
+                                    ) {
                                         Text(
-                                            text = "BUBT university links & app info",
+                                            text = "Re-Sync",
                                             fontFamily = PlusJakartaSansFontFamily,
                                             fontSize = 11.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            fontWeight = FontWeight.Bold,
+                                            color = primaryAccent,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
                                 }
 
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 48.dp)
+                                        .height(1.dp)
+                                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
+                                )
+
                                 GlassyActionRow(
                                     icon = Icons.Default.School,
-                                    iconTint = Color(0xFF2563EB),
-                                    title = "BUBT Notice Board Portal",
-                                    subtitle = "Official university circulars & notice archive",
+                                    iconTint = primaryAccent,
+                                    title = "BUBT Notice Board",
+                                    subtitle = "Official university circulars",
                                     onClick = {
                                         try {
                                             val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bubt.edu.bd/home/all_notices"))
@@ -2928,6 +2755,7 @@ fun ProfileTab(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .padding(start = 48.dp)
                                         .height(1.dp)
                                         .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
                                 )
@@ -3199,8 +3027,9 @@ fun ProfileTab(
                                 .padding(2.5.dp)
                                 .clip(CircleShape)
                         ) {
-                            key(profile.profileImageUrl) {
-                                val bitmap = remember(profile.profileImageUrl) {
+                            val imgVersion = ProfileImageCacheHelper.cacheVersion
+                            key(profile.profileImageUrl, imgVersion) {
+                                val bitmap = remember(profile.profileImageUrl, imgVersion) {
                                     ProfileImageCacheHelper.loadBitmapFromPathOrBase64(profile.profileImageUrl)
                                 }
 
@@ -3217,22 +3046,26 @@ fun ProfileTab(
                                     AndroidView(
                                         factory = { ctx ->
                                             ImageView(ctx).apply {
+                                                layoutParams = android.view.ViewGroup.LayoutParams(
+                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                                )
                                                 scaleType = ImageView.ScaleType.CENTER_CROP
                                                 setOnClickListener { onEditProfilePicture() }
-                                                Glide.with(ctx)
+                                                Glide.with(this)
                                                     .load(profile.profileImageUrl)
                                                     .circleCrop()
-                                                    .signature(ObjectKey(profile.profileImageUrl))
+                                                    .signature(ObjectKey("${profile.profileImageUrl}_$imgVersion"))
                                                     .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                                                     .into(this)
                                             }
                                         },
                                         update = { view ->
                                             view.setOnClickListener { onEditProfilePicture() }
-                                            Glide.with(view.context)
+                                            Glide.with(view)
                                                 .load(profile.profileImageUrl)
                                                 .circleCrop()
-                                                .signature(ObjectKey(profile.profileImageUrl))
+                                                .signature(ObjectKey("${profile.profileImageUrl}_$imgVersion"))
                                                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                                                 .into(view)
                                         },
@@ -3512,41 +3345,7 @@ fun ProfileTab(
             shadowElevation = if (isDark) 0.dp else 4.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Row 1: Academic Overview
-                ProfileGroupRow(
-                    icon = Icons.Default.School,
-                    iconTint = Color(0xFF2563EB),
-                    iconBg = if (isDark) Color(0x262563EB) else Color(0x142563EB),
-                    title = "Academic Overview",
-                    subtitle = "Attendance, term, courses & stats",
-                    onClick = { onNavigateToAcademics() }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                )
-
-                // Row 2: Academic Advisor Details
-                ProfileGroupRow(
-                    icon = Icons.Default.SupervisorAccount,
-                    iconTint = Color(0xFF059669),
-                    iconBg = if (isDark) Color(0x26059669) else Color(0x14059669),
-                    title = "Academic Advisor",
-                    subtitle = if (hasAdvisor) profile.advisorName.trim() else "Nasrin Akter (NAA) · Dept. Advisor",
-                    onClick = { showAdvisorPage = true }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                )
-
-                // Row 3: Settings & Security
+                // Row 1: Settings & Security
                 ProfileGroupRow(
                     icon = Icons.Default.Settings,
                     iconTint = Color(0xFF7C3AED),
@@ -3571,7 +3370,7 @@ fun ProfileTab(
                     title = "Log Out",
                     subtitle = "Sign out of your student account",
                     isDanger = true,
-                    onClick = { showLogoutConfirmDialog = true }
+                    onClick = { onLogout() }
                 )
             }
         }

@@ -36,6 +36,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.crconnect.ToastHelper
@@ -162,30 +163,49 @@ fun AcademicOverviewTab(
             )
         }
 
-        // 1. Hero Academic Performance / Attendance Card
+        // 1. Hero Academic Performance / Attendance Card (matching RoutineTab vibrant blue gradient)
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(26.dp),
-            color = if (isDark) Color(0xFF131D31) else Color(0xFF0F172A),
-            border = BorderStroke(1.dp, if (isDark) Color(0x3360A5FA) else Color(0x2238BDF8)),
-            shadowElevation = 10.dp
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, Color.White.copy(alpha = if (isDark) 0.16f else 0.28f)),
+            shadowElevation = if (isDark) 0.dp else 12.dp
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.linearGradient(
-                            listOf(
-                                if (isDark) Color(0xFF0F172A) else Color(0xFF091E42),
-                                if (isDark) Color(0xFF1E293B) else Color(0xFF172554),
-                                if (isDark) Color(0xFF0F172A) else Color(0xFF1E3A8A)
-                            )
+                            if (isDark) {
+                                listOf(Color(0xFF0F172A), Color(0xFF1E3A8A))
+                            } else {
+                                listOf(Color(0xFF1D4ED8), Color(0xFF2563EB), Color(0xFF0066FF))
+                            }
                         )
                     )
-                    .padding(20.dp)
             ) {
+                // Decorative translucent circles matching RoutineTab hero card
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 28.dp, y = (-26).dp)
+                        .size(124.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.08f))
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .offset(x = (-24).dp, y = 30.dp)
+                        .size(96.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.06f))
+                )
+
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     // Top Row: Tag & Term Pill
@@ -201,7 +221,7 @@ fun AcademicOverviewTab(
                             Icon(
                                 imageVector = Icons.Default.School,
                                 contentDescription = null,
-                                tint = Color(0xFF38BDF8),
+                                tint = Color.White.copy(alpha = 0.9f),
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
@@ -209,23 +229,23 @@ fun AcademicOverviewTab(
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF38BDF8),
+                                color = Color.White.copy(alpha = 0.85f),
                                 letterSpacing = 0.8.sp
                             )
                         }
 
                         // Clickable Active Term Pill
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.White.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                             modifier = Modifier.clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 showTermDialog = true
                             }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
@@ -239,115 +259,115 @@ fun AcademicOverviewTab(
                                 Icon(
                                     imageVector = Icons.Default.Edit,
                                     contentDescription = "Edit Term",
-                                    tint = Color.White.copy(alpha = 0.8f),
+                                    tint = Color.White.copy(alpha = 0.85f),
                                     modifier = Modifier.size(11.dp)
                                 )
                             }
                         }
                     }
 
-                    // Attendance Gauge & Numbers Row
+                    // Attendance Status & Single Radial Gauge Row (no duplicate 0%)
+                    val isNewWeek = evaluatedClasses.isEmpty()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Text(
-                                text = "Weekly Attendance rate",
+                                text = "Weekly Attendance",
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Normal,
-                                color = Color.White.copy(alpha = 0.7f)
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.78f)
                             )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+                            Text(
+                                text = when {
+                                    isNewWeek -> "New Week Cycle"
+                                    dynamicAttendancePct >= 75 -> "Good Standing"
+                                    else -> "Needs Attention"
+                                },
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color.White.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                             ) {
-                                Text(
-                                    text = "$dynamicAttendancePct%",
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 32.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = when {
-                                        dynamicAttendancePct >= 80 -> Color(0xFF34D399)
-                                        dynamicAttendancePct >= 60 -> Color(0xFF60A5FA)
-                                        else -> Color(0xFFF87171)
-                                    }
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = (if (dynamicAttendancePct >= 75) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.25f),
-                                    border = BorderStroke(1.dp, (if (dynamicAttendancePct >= 75) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.45f))
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                when {
+                                                    isNewWeek -> Color(0xFF93C5FD)
+                                                    dynamicAttendancePct >= 75 -> Color(0xFF4ADE80)
+                                                    else -> Color(0xFFFCA5A5)
+                                                }
+                                            )
+                                    )
                                     Text(
-                                        text = if (dynamicAttendancePct >= 75) "Good Standing" else "Needs Attention",
+                                        text = if (isNewWeek) {
+                                            "Awaiting first class"
+                                        } else {
+                                            "${attendedClasses.size} attended · ${missedClasses.size} missed"
+                                        },
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (dynamicAttendancePct >= 75) Color(0xFF34D399) else Color(0xFFF87171),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
                                     )
                                 }
                             }
-                            Text(
-                                text = "${attendedClasses.size} attended · ${missedClasses.size} missed (${evaluatedClasses.size} evaluated)",
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White.copy(alpha = 0.7f)
-                            )
                         }
 
-                        // Radial Gauge
+                        // Radial Gauge (single percentage display)
                         AttendanceRadialGauge(
                             progress = fullAnimatedProgress,
                             percentage = dynamicAttendancePct,
                             isDark = true,
+                            isNewWeek = isNewWeek,
+                            onDarkSurface = true,
                             modifier = Modifier.size(92.dp)
                         )
                     }
 
-                    // Bottom Quick Strip
+                    // Clean 2-Item Bottom Strip
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .background(Color.White.copy(alpha = 0.12f))
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${enrolledCourseList.size} Courses Enrolled",
+                            text = "${enrolledCourseList.size} Enrolled Courses",
                             fontFamily = PlusJakartaSansFontFamily,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.9f)
-                        )
-                        Text(
-                            text = "•",
-                            color = Color.White.copy(alpha = 0.4f),
-                            fontSize = 11.sp
+                            color = Color.White.copy(alpha = 0.92f)
                         )
                         Text(
                             text = "Sunday Cycle Reset",
                             fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color.White.copy(alpha = 0.75f)
-                        )
-                        Text(
-                            text = "•",
-                            color = Color.White.copy(alpha = 0.4f),
-                            fontSize = 11.sp
-                        )
-                        Text(
-                            text = "Scale 4.00",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = Color.White.copy(alpha = 0.6f)
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White.copy(alpha = 0.8f)
                         )
                     }
                 }
@@ -823,7 +843,41 @@ fun AcademicOverviewTab(
             }
         }
 
-        // 4. Academic Profile & Assignment Card
+        // 4. 3-Column Bento Stat Tiles (CGPA, Intake & Sec, Active Term)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            AcademicBentoTile(
+                title = "CGPA",
+                value = profile.cgpa.ifBlank { "3.30" },
+                subtitle = "Scale 4.00",
+                accentColor = Color(0xFFF59E0B),
+                isDark = isDark,
+                onClick = { showCgpaDialog = true },
+                modifier = Modifier.weight(1f)
+            )
+            AcademicBentoTile(
+                title = "INTAKE",
+                value = "${profile.intake.ifBlank { "55" }} · ${profile.section.ifBlank { "6" }}",
+                subtitle = "CSE, BUBT",
+                accentColor = Color(0xFF0066FF),
+                isDark = isDark,
+                onClick = { showSectionDialog = true },
+                modifier = Modifier.weight(1f)
+            )
+            AcademicBentoTile(
+                title = "TERM",
+                value = profile.currentTerm.ifBlank { "Fall '26" },
+                subtitle = "Active",
+                accentColor = Color(0xFF7C3AED),
+                isDark = isDark,
+                onClick = { showTermDialog = true },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 5. Academic Advisor Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -837,193 +891,6 @@ fun AcademicOverviewTab(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "Academic Assignment",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-
-                // Section Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showSectionDialog = true }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Intake & Section",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Department of CSE, BUBT",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF0066FF).copy(alpha = if (isDark) 0.18f else 0.1f),
-                        border = BorderStroke(1.dp, Color(0xFF0066FF).copy(alpha = 0.3f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "In ${profile.intake.ifBlank { "55" }} · Sec ${profile.section.ifBlank { "6" }}",
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0066FF)
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                tint = Color(0xFF0066FF),
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                )
-
-                // Current Term Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showTermDialog = true }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Current Term",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Active semester",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFF7C3AED).copy(alpha = if (isDark) 0.18f else 0.1f),
-                        border = BorderStroke(1.dp, Color(0xFF7C3AED).copy(alpha = 0.3f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = profile.currentTerm.ifBlank { "Fall '26" },
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF7C3AED)
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                tint = Color(0xFF7C3AED),
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                )
-
-                // CGPA Row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showCgpaDialog = true }
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "Academic Standing",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Cumulative GPA (Scale: 4.00)",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = Color(0xFFF59E0B).copy(alpha = if (isDark) 0.18f else 0.1f),
-                        border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.3f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "${profile.cgpa.ifBlank { "3.30" }} CGPA",
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFF59E0B)
-                            )
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                tint = Color(0xFFF59E0B),
-                                modifier = Modifier.size(11.dp)
-                            )
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                )
 
                 // Advisor Section Header & Card
                 Row(
@@ -1835,6 +1702,73 @@ fun AcademicOverviewTab(
                     onRefreshHistory = onRefreshHistory
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AcademicBentoTile(
+    title: String,
+    value: String,
+    subtitle: String,
+    accentColor: Color,
+    isDark: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = if (isDark) Color(0xFF131B2E) else Color.White,
+        border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
+        shadowElevation = if (isDark) 0.dp else 4.dp,
+        onClick = onClick
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    fontFamily = PlusJakartaSansFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    letterSpacing = 0.6.sp
+                )
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = "Edit $title",
+                    tint = accentColor.copy(alpha = 0.7f),
+                    modifier = Modifier.size(11.dp)
+                )
+            }
+
+            Text(
+                text = value,
+                fontFamily = PlusJakartaSansFontFamily,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = subtitle,
+                fontFamily = PlusJakartaSansFontFamily,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

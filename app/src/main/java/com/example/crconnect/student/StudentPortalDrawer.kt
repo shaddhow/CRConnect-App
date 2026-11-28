@@ -29,6 +29,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
@@ -71,9 +73,11 @@ fun StudentPortalDrawerContent(
     profile: UserProfileModel,
     selectedTab: Int,
     isGateOpen: Boolean = true,
+    unreadNotificationCount: Int = 0,
     onTabSelected: (Int) -> Unit,
     onLockedItemClicked: () -> Unit = {},
     onOpenElection: () -> Unit = {},
+    onOpenNotifications: () -> Unit = {},
     onSignOut: () -> Unit,
     currentThemeMode: String = SessionManager.THEME_SYSTEM,
     onThemeModeSelected: (String) -> Unit = {}
@@ -164,49 +168,56 @@ fun StudentPortalDrawerContent(
                                 .background(MaterialTheme.colorScheme.surface),
                             contentAlignment = Alignment.Center
                         ) {
-                            val bitmap = remember(profile.profileImageUrl) {
-                                ProfileImageCacheHelper.loadBitmapFromPathOrBase64(profile.profileImageUrl)
-                            }
+                            val imgVersion = ProfileImageCacheHelper.cacheVersion
+                            androidx.compose.runtime.key(profile.profileImageUrl, imgVersion) {
+                                val bitmap = remember(profile.profileImageUrl, imgVersion) {
+                                    ProfileImageCacheHelper.loadBitmapFromPathOrBase64(profile.profileImageUrl)
+                                }
 
-                            if (bitmap != null) {
-                                Image(
-                                    bitmap = bitmap.asImageBitmap(),
-                                    contentDescription = "Profile",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .clip(CircleShape)
-                                )
-                            } else if (profile.profileImageUrl.isNotBlank()) {
-                                AndroidView(
-                                    factory = { ctx ->
-                                        ImageView(ctx).apply {
-                                            scaleType = ImageView.ScaleType.CENTER_CROP
-                                            Glide.with(ctx)
+                                if (bitmap != null) {
+                                    Image(
+                                        bitmap = bitmap.asImageBitmap(),
+                                        contentDescription = "Profile",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .clip(CircleShape)
+                                    )
+                                } else if (profile.profileImageUrl.isNotBlank()) {
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            ImageView(ctx).apply {
+                                                layoutParams = android.view.ViewGroup.LayoutParams(
+                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                                )
+                                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                                Glide.with(this)
+                                                    .load(profile.profileImageUrl)
+                                                    .circleCrop()
+                                                    .signature(ObjectKey("${profile.profileImageUrl}_$imgVersion"))
+                                                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                                                    .into(this)
+                                            }
+                                        },
+                                        update = { view ->
+                                            Glide.with(view)
                                                 .load(profile.profileImageUrl)
                                                 .circleCrop()
-                                                .signature(ObjectKey(profile.profileImageUrl))
+                                                .signature(ObjectKey("${profile.profileImageUrl}_$imgVersion"))
                                                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-                                                .into(this)
-                                        }
-                                    },
-                                    update = { view ->
-                                        Glide.with(view.context)
-                                            .load(profile.profileImageUrl)
-                                            .circleCrop()
-                                            .signature(ObjectKey(profile.profileImageUrl))
-                                            .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
-                                            .into(view)
-                                    },
-                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
-                                )
-                            } else {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_nav_profile),
-                                    contentDescription = "Profile",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(28.dp)
-                                )
+                                                .into(view)
+                                        },
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                    )
+                                } else {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_nav_profile),
+                                        contentDescription = "Profile",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -345,6 +356,39 @@ fun StudentPortalDrawerContent(
                         isThemeExpanded = false
                         localSelectedTab = 3
                         onTabSelected(3)
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                DrawerNavItem(
+                    label = "Notifications",
+                    iconVector = Icons.Default.Notifications,
+                    accentColor = Color(0xFF0284C7),
+                    isSelected = false,
+                    trailingContent = if (unreadNotificationCount > 0) {
+                        {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Color(0xFFEF4444))
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (unreadNotificationCount > 99) "99+" else unreadNotificationCount.toString(),
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    } else null,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        isThemeExpanded = false
+                        onOpenNotifications()
                     }
                 )
 
@@ -490,7 +534,8 @@ fun StudentPortalDrawerContent(
 @Composable
 private fun DrawerNavItem(
     label: String,
-    iconRes: Int,
+    iconRes: Int? = null,
+    iconVector: ImageVector? = null,
     accentColor: Color,
     isSelected: Boolean,
     isLocked: Boolean = false,
@@ -583,17 +628,27 @@ private fun DrawerNavItem(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    painter = painterResource(id = iconRes),
-                    contentDescription = label,
-                    tint = when {
-                        isLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                        isDanger -> dangerText
-                        isSelected -> effectiveAccent
-                        else -> effectiveAccent.copy(alpha = if (isDark) 0.95f else 0.85f)
-                    },
-                    modifier = Modifier.size(20.dp)
-                )
+                val iconTint = when {
+                    isLocked -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    isDanger -> dangerText
+                    isSelected -> effectiveAccent
+                    else -> effectiveAccent.copy(alpha = if (isDark) 0.95f else 0.85f)
+                }
+                if (iconVector != null) {
+                    Icon(
+                        imageVector = iconVector,
+                        contentDescription = label,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else if (iconRes != null) {
+                    Icon(
+                        painter = painterResource(id = iconRes),
+                        contentDescription = label,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
 
             if (isLocked) {

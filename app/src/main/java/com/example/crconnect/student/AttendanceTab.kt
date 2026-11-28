@@ -561,15 +561,27 @@ fun AttendanceRadialGauge(
     percentage: Int,
     progress: Float,
     isDark: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isNewWeek: Boolean = false,
+    onDarkSurface: Boolean = false
 ) {
-    val trackColor = if (isDark) Color(0xFF1E283A) else Color(0xFFE2E8F0)
+    val trackColor = when {
+        onDarkSurface -> Color.White.copy(alpha = 0.2f)
+        isDark -> Color(0xFF1E283A)
+        else -> Color(0xFFE2E8F0)
+    }
     val gradientColors = when {
+        isNewWeek -> listOf(Color(0xFF93C5FD), Color.White)
         percentage >= 80 -> listOf(Color(0xFF10B981), Color(0xFF34D399))
         percentage >= 60 -> listOf(Color(0xFF2563EB), Color(0xFF60A5FA))
         else -> listOf(Color(0xFFEF4444), Color(0xFFF97316))
     }
     val textColor = when {
+        onDarkSurface && isNewWeek -> Color.White
+        onDarkSurface && percentage >= 80 -> Color(0xFF6EE7B7)
+        onDarkSurface && percentage >= 60 -> Color.White
+        onDarkSurface -> Color(0xFFFCA5A5)
+        isNewWeek -> if (isDark) Color(0xFF93C5FD) else Color(0xFF0066FF)
         percentage >= 80 -> if (isDark) Color(0xFF4ADE80) else Color(0xFF10B981)
         percentage >= 60 -> if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
         else -> if (isDark) Color(0xFFF87171) else Color(0xFFEF4444)
@@ -626,7 +638,7 @@ fun AttendanceRadialGauge(
                 fontFamily = PlusJakartaSansFontFamily,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = if (onDarkSurface) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 letterSpacing = 0.5.sp
             )
         }

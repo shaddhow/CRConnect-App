@@ -289,7 +289,6 @@ fun TopHeader(
     unreadNotificationCount: Int = 0,
     onMenuClick: () -> Unit,
     onAvatarClick: () -> Unit,
-    onNotificationClick: () -> Unit = {},
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -313,22 +312,54 @@ fun TopHeader(
             .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. Menu Button: 44dp x 44dp, 24dp ic_menu icon
+        // 1. Menu Button: 44dp x 44dp Rounded Squircle with bespoke staggered lines + unread dot
         Surface(
             modifier = Modifier.size(44.dp),
-            shape = CircleShape,
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
             shadowElevation = 0.dp,
             onClick = onMenuClick
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_menu),
-                    contentDescription = "Open menu",
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp)
-                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.5.dp),
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(2.2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(13.dp)
+                            .height(2.2.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(18.dp)
+                            .height(2.2.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurface)
+                    )
+                }
+
+                if (unreadNotificationCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-7).dp, y = 7.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                    )
+                }
             }
         }
 
@@ -350,8 +381,9 @@ fun TopHeader(
                     ) { onAvatarClick() },
                 contentAlignment = Alignment.Center
             ) {
-                key(profileImageUrl) {
-                    val bitmap = remember(profileImageUrl) {
+                val imgVersion = ProfileImageCacheHelper.cacheVersion
+                key(profileImageUrl, imgVersion) {
+                    val bitmap = remember(profileImageUrl, imgVersion) {
                         ProfileImageCacheHelper.loadBitmapFromPathOrBase64(profileImageUrl)
                     }
 
@@ -368,20 +400,24 @@ fun TopHeader(
                         AndroidView(
                             factory = { ctx ->
                                 ImageView(ctx).apply {
+                                    layoutParams = android.view.ViewGroup.LayoutParams(
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
                                     scaleType = ImageView.ScaleType.CENTER_CROP
-                                    Glide.with(ctx)
+                                    Glide.with(this)
                                         .load(profileImageUrl)
                                         .circleCrop()
-                                        .signature(ObjectKey(profileImageUrl))
+                                        .signature(ObjectKey("${profileImageUrl}_$imgVersion"))
                                         .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                                         .into(this)
                                 }
                             },
                             update = { view ->
-                                Glide.with(view.context)
+                                Glide.with(view)
                                     .load(profileImageUrl)
                                     .circleCrop()
-                                    .signature(ObjectKey(profileImageUrl))
+                                    .signature(ObjectKey("${profileImageUrl}_$imgVersion"))
                                     .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                                     .into(view)
                             },
@@ -476,39 +512,7 @@ fun TopHeader(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            // 5. Notification Bell Button with Unread Indicator
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shadowElevation = 0.dp,
-                onClick = onNotificationClick
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = "Notifications",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    if (unreadNotificationCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = (-8).dp, y = 8.dp)
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFEF4444))
-                                .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // 6. Power / Sign Out Button: 44dp x 44dp, 24dp ic_power icon
+            // 5. Power / Sign Out Button: 44dp x 44dp, 24dp ic_power icon
             Surface(
                 modifier = Modifier.size(44.dp),
                 shape = CircleShape,

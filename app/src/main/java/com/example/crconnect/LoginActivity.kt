@@ -1,5 +1,9 @@
 package com.example.crconnect
 
+import android.animation.Animator
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -17,6 +21,7 @@ import android.text.method.HideReturnsTransformationMethod
 import android.text.method.PasswordTransformationMethod
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -64,6 +69,7 @@ class LoginActivity : AppCompatActivity() {
 
     private var isIdErrorState = false
     private var isPasswordErrorState = false
+    private val bubbleAnimators = mutableListOf<Animator>()
 
     private val googleSignInLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -147,8 +153,66 @@ class LoginActivity : AppCompatActivity() {
         // 10. Touch Feedback
         setupHapticFeedback()
 
-        // 11. Screen Entrance Animation
+        // 11. Screen Entrance Animation & Live Floating Bubbles
         playEntranceAnimations()
+        startLiveBubblesAnimation()
+    }
+
+    override fun onDestroy() {
+        bubbleAnimators.forEach { it.cancel() }
+        bubbleAnimators.clear()
+        super.onDestroy()
+    }
+
+    private fun startLiveBubblesAnimation() {
+        bubbleAnimators.forEach { it.cancel() }
+        bubbleAnimators.clear()
+
+        val density = resources.displayMetrics.density
+        val specs = listOf(
+            Triple(binding.bgGlowTopRight, 5500L, Pair(-14f * density, 16f * density)),
+            Triple(binding.bgGlowBottomLeft, 7000L, Pair(16f * density, -14f * density)),
+            Triple(binding.bgGlowBottomCenter, 8500L, Pair(12f * density, -16f * density))
+        )
+
+        val interp = AccelerateDecelerateInterpolator()
+        specs.forEach { (view, duration, delta) ->
+            val animX = ObjectAnimator.ofFloat(view, View.TRANSLATION_X, 0f, delta.first).apply {
+                this.duration = duration
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = interp
+            }
+            val animY = ObjectAnimator.ofFloat(view, View.TRANSLATION_Y, 0f, delta.second).apply {
+                this.duration = (duration * 1.15f).toLong()
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = interp
+            }
+            val animScaleX = ObjectAnimator.ofFloat(view, View.SCALE_X, 0.94f, 1.06f).apply {
+                this.duration = (duration * 0.9f).toLong()
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = interp
+            }
+            val animScaleY = ObjectAnimator.ofFloat(view, View.SCALE_Y, 0.94f, 1.06f).apply {
+                this.duration = (duration * 0.9f).toLong()
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = interp
+            }
+            val animAlpha = ObjectAnimator.ofFloat(view, View.ALPHA, 0.65f, 1f).apply {
+                this.duration = (duration * 0.8f).toLong()
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.REVERSE
+                interpolator = interp
+            }
+            AnimatorSet().apply {
+                playTogether(animX, animY, animScaleX, animScaleY, animAlpha)
+                start()
+                bubbleAnimators.add(this)
+            }
+        }
     }
 
     private fun playEntranceAnimations() {
@@ -208,15 +272,15 @@ class LoginActivity : AppCompatActivity() {
         val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         val colors = if (isDark) {
             intArrayOf(
-                Color.parseColor("#0D1B2A"),
-                Color.parseColor("#0F2744"),
-                Color.parseColor("#0A1628")
+                Color.parseColor("#0A0E1A"),
+                Color.parseColor("#0F1D36"),
+                Color.parseColor("#091120")
             )
         } else {
             intArrayOf(
-                Color.parseColor("#70D6FF"),
-                Color.parseColor("#C2EFFF"),
-                Color.parseColor("#FFFFFF")
+                Color.parseColor("#E0F2FE"),
+                Color.parseColor("#F0F9FF"),
+                Color.parseColor("#F8FAFC")
             )
         }
         val gradientDrawable = GradientDrawable(
@@ -235,6 +299,7 @@ class LoginActivity : AppCompatActivity() {
             "<font color='$connectColor'><b>Connect</b></font>",
             HtmlCompat.FROM_HTML_MODE_LEGACY
         )
+        binding.btnCreateAccount.setTextColor(Color.parseColor(if (isDark) "#60A5FA" else "#0066FF"))
     }
 
     private fun checkExistingSession() {
