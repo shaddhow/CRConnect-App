@@ -3522,41 +3522,7 @@ fun ProfileTab(
             shadowElevation = if (isDark) 0.dp else 4.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // Row 1: Academic Overview
-                ProfileGroupRow(
-                    icon = Icons.Default.School,
-                    iconTint = Color(0xFF2563EB),
-                    iconBg = if (isDark) Color(0x262563EB) else Color(0x142563EB),
-                    title = "Academic Overview",
-                    subtitle = "Attendance, term, courses & stats",
-                    onClick = { onNavigateToAcademics() }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                )
-
-                // Row 2: Academic Advisor Details
-                ProfileGroupRow(
-                    icon = Icons.Default.SupervisorAccount,
-                    iconTint = Color(0xFF059669),
-                    iconBg = if (isDark) Color(0x26059669) else Color(0x14059669),
-                    title = "Academic Advisor",
-                    subtitle = if (hasAdvisor) profile.advisorName.trim() else "Nasrin Akter (NAA) · Dept. Advisor",
-                    onClick = { showAdvisorPage = true }
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                )
-
-                // Row 3: Settings & Security
+                // Row 1: Settings & Security
                 ProfileGroupRow(
                     icon = Icons.Default.Settings,
                     iconTint = Color(0xFF7C3AED),
@@ -3581,7 +3547,7 @@ fun ProfileTab(
                     title = "Log Out",
                     subtitle = "Sign out of your student account",
                     isDanger = true,
-                    onClick = { showLogoutConfirmDialog = true }
+                    onClick = { onLogout() }
                 )
             }
         }
