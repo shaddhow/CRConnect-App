@@ -30,8 +30,25 @@ public class HapticUtils {
         HEAVY
     }
 
+    private static final String PREF_HAPTICS = "crconnect_haptics";
+    private static final String KEY_HAPTICS_ENABLED = "haptics_enabled";
+
     private HapticUtils() {
         // Private constructor to prevent instantiation
+    }
+
+    public static boolean isHapticsEnabled(Context context) {
+        if (context == null) return true;
+        return context.getSharedPreferences(PREF_HAPTICS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_HAPTICS_ENABLED, true);
+    }
+
+    public static void setHapticsEnabled(Context context, boolean enabled) {
+        if (context == null) return;
+        context.getSharedPreferences(PREF_HAPTICS, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_HAPTICS_ENABLED, enabled)
+                .apply();
     }
 
     /**
@@ -39,7 +56,7 @@ public class HapticUtils {
      * Uses HapticFeedbackConstants.KEYBOARD_TAP or VibrationEffect.EFFECT_CLICK / EFFECT_TICK.
      */
     public static void lightClick(View view) {
-        if (view == null) return;
+        if (view == null || !isHapticsEnabled(view.getContext())) return;
         boolean handled = false;
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { // API 30+

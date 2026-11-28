@@ -270,14 +270,41 @@ fun StudentPortalScreen(
                             .fillMaxSize()
                             .padding(top = paddingValues.calculateTopPadding())
                     ) {
-                        when (uiState.selectedTab) {
+                        Crossfade(
+                            targetState = uiState.selectedTab,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "StudentTabCrossfade"
+                        ) { tabIndex ->
+                            when (tabIndex) {
                             0 -> RoutineTab(
                                 uiState = uiState,
                                 onDaySelected = { day -> viewModel.selectScheduleDay(day) },
                                 onOpenAddClass = { viewModel.openAddClassSheet() },
+                                onOpenEditClass = { classModel, dayIndex ->
+                                    viewModel.openEditClassSheet(classModel, dayIndex)
+                                },
                                 onCloseAddClass = { viewModel.closeAddClassSheet() },
-                                onAddClass = { course, time, room ->
-                                    viewModel.addClass(course, time, room)
+                                onAddClass = { course, time, room, colorIndex ->
+                                    viewModel.addClass(course, time, room, colorIndex, context)
+                                },
+                                onUpdateClass = { originalClass, course, time, room, targetDayIndex, colorIndex, isReschedule ->
+                                    viewModel.updateClass(
+                                        originalClass = originalClass,
+                                        originalDayIndex = uiState.editingClassDayIndex ?: uiState.selectedDayIndex,
+                                        updatedCourseName = course,
+                                        updatedTimeSlot = time,
+                                        updatedRoom = room,
+                                        targetDayIndex = targetDayIndex,
+                                        colorIndex = colorIndex,
+                                        isReschedule = isReschedule,
+                                        context = context
+                                    )
+                                },
+                                onDeleteSingleClass = { classModel, dayIndex ->
+                                    viewModel.deleteSingleClass(classModel, dayIndex, context)
+                                },
+                                onRevertClass = { classModel, dayIndex ->
+                                    viewModel.revertRescheduledClass(classModel, dayIndex, context)
                                 },
                                 onOpenNoticeSheet = { viewModel.openNoticeSheet() },
                                 onDeleteRoutine = {
@@ -333,6 +360,7 @@ fun StudentPortalScreen(
                                 onSignOut = onSignOut,
                                 onLogout = onSignOut
                             )
+                            }
                         }
                     }
 
