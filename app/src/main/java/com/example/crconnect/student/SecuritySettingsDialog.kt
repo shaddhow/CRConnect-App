@@ -133,7 +133,7 @@ fun SecuritySettingsDialog(
                                 Text(
                                     text = "100% Protected",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF10B981),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

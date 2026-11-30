@@ -636,7 +636,7 @@ fun AttendanceRadialGauge(
             Text(
                 text = "WEEK",
                 fontFamily = PlusJakartaSansFontFamily,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (onDarkSurface) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 letterSpacing = 0.5.sp

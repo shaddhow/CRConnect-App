@@ -1738,7 +1738,7 @@ private fun AcademicBentoTile(
                 Text(
                     text = title,
                     fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = accentColor,
                     letterSpacing = 0.6.sp

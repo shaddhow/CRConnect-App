@@ -1091,7 +1091,7 @@ fun ProfileTab(
                                                 Text(
                                                     text = "ATTENDANCE",
                                                     fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 10.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = Color.White.copy(alpha = 0.7f),
                                                     letterSpacing = 0.5.sp
@@ -1128,7 +1128,7 @@ fun ProfileTab(
                                                             "● Needs Attn"
                                                         },
                                                         fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = if (evaluatedClasses.isEmpty()) {
                                                             Color.White.copy(alpha = 0.8f)
@@ -1146,7 +1146,7 @@ fun ProfileTab(
                                                 Text(
                                                     text = if (evaluatedClasses.isNotEmpty()) "${attendedClasses.size} attended · ${missedClasses.size} missed" else "0 classes evaluated",
                                                     fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 10.5.sp,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Medium,
                                                     color = Color.White.copy(alpha = 0.65f)
                                                 )
@@ -1174,7 +1174,7 @@ fun ProfileTab(
                                                     Text(
                                                         text = "ACADEMIC CGPA",
                                                         fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color.White.copy(alpha = 0.7f),
                                                         letterSpacing = 0.5.sp
@@ -1212,7 +1212,7 @@ fun ProfileTab(
                                                     Text(
                                                         text = if (profile.cgpa.isNotBlank() && profile.cgpa != "--") "Target 3.50" else "Tap to set",
                                                         fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = Color(0xFFFBBF24),
                                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
@@ -2320,7 +2320,7 @@ fun ProfileTab(
                     Text(
                         text = "Settings",
                         fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -2446,7 +2446,7 @@ fun ProfileTab(
                                     Text(
                                         text = profile.name.ifBlank { "Student Account" },
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 16.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -2462,7 +2462,7 @@ fun ProfileTab(
                                     Text(
                                         text = if (profile.department.contains("CSE", true)) "Department of CSE, BUBT" else profile.department,
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -2565,14 +2565,14 @@ fun ProfileTab(
                                             Text(
                                                 text = "Class & Routine Alerts",
                                                 fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 13.5.sp,
+                                                fontSize = 14.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             Text(
                                                 text = "Tap to customize",
                                                 fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.5.sp,
+                                                fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
@@ -2621,7 +2621,7 @@ fun ProfileTab(
                                         Text(
                                             text = "Tactile Haptics",
                                             fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 13.5.sp,
+                                            fontSize = 14.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -3440,7 +3440,7 @@ private fun BentoTileItem(
                     Text(
                         text = badge,
                         fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 10.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = iconTint,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -3673,14 +3673,14 @@ private fun GlassyActionRow(
                 Text(
                     text = title,
                     fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 13.5.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,
                     fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

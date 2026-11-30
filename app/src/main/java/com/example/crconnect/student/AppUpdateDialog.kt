@@ -329,7 +329,7 @@ fun AppUpdateDialog(
                                     ) {
                                         Text(
                                             text = "✦",
-                                            fontSize = 9.sp,
+                                            fontSize = 11.sp,
                                             color = if (isDark) Color(0xFF818CF8) else Color(0xFF6366F1),
                                             modifier = Modifier.padding(top = 2.dp, end = 8.dp)
                                         )

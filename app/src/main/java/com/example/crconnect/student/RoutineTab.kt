@@ -799,7 +799,7 @@ fun RoutineTab(
                                                     Text(
                                                         text = info.roomBadgeTitle,
                                                         fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = heroAccent,
                                                         letterSpacing = 1.sp
@@ -908,7 +908,7 @@ fun RoutineTab(
                                                     Text(
                                                         text = "ROOM",
                                                         fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = heroAccent,
                                                         letterSpacing = 1.sp
@@ -1055,7 +1055,7 @@ fun RoutineTab(
                                         Text(
                                             text = if (targetClass != null) "ROOM" else info.roomBadgeTitle,
                                             fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 10.sp,
+                                            fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = heroAccent,
                                             letterSpacing = 1.sp
@@ -1774,7 +1774,7 @@ private fun TimelineRowItem(
                 Text(
                     text = "ends",
                     fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (isDark) Color(0xFF4A5D78) else Color(0xFFA0AEC0)
                 )
@@ -2022,7 +2022,7 @@ private fun TimelineRowItem(
                                     Text(
                                         text = "Rescheduled",
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
                                     )
@@ -4262,7 +4262,7 @@ fun RoutineOnboardingEmptyCard(
                             Text(
                                 text = "Easy Setup",
                                 fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isDark) Color(0xFF4ADE80) else Color(0xFF16A34A),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
