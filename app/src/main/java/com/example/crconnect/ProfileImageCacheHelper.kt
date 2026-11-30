@@ -36,8 +36,17 @@ object ProfileImageCacheHelper {
     }
 
     fun sanitizeIdentifier(id: String?): String {
-        if (id.isNullOrBlank() || id == "--" || id.equals("null", ignoreCase = true)) return ""
-        return id.trim()
+        if (id.isNullOrBlank()) return ""
+        val trimmed = id.trim()
+        if (trimmed == "--" ||
+            trimmed.equals("null", ignoreCase = true) ||
+            trimmed.equals("default_user", ignoreCase = true) ||
+            trimmed.equals("student", ignoreCase = true) ||
+            trimmed.equals("voter", ignoreCase = true)
+        ) {
+            return ""
+        }
+        return trimmed
     }
 
     private fun getSanitizedKey(raw: String): String {
@@ -50,23 +59,36 @@ object ProfileImageCacheHelper {
         if (!cacheDir.exists()) {
             cacheDir.mkdirs()
         }
-        val safeKey = getSanitizedKey(userIdentifier).ifBlank { "default_user" }
+        val safeKey = getSanitizedKey(userIdentifier)
         return File(cacheDir, "profile_$safeKey.jpg")
     }
 
+    fun deleteLegacyDefaultCache(context: Context) {
+        try {
+            val cacheDir = File(context.filesDir, "profile_cache")
+            val legacyDefault = File(cacheDir, "profile_default_user.jpg")
+            if (legacyDefault.exists()) {
+                legacyDefault.delete()
+            }
+            val legacyTmp = File(cacheDir, "profile_default_user.jpg.tmp")
+            if (legacyTmp.exists()) {
+                legacyTmp.delete()
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error deleting legacy default cache", e)
+        }
+    }
+
     fun getValidLocalProfilePath(context: Context, vararg identifiers: String?): String? {
+        deleteLegacyDefaultCache(context)
         for (raw in identifiers) {
             val clean = sanitizeIdentifier(raw)
-            if (clean.isNotEmpty()) {
+            if (clean.isNotEmpty() && getSanitizedKey(clean).isNotBlank()) {
                 val file = getCachedProfileFile(context, clean)
                 if (file.exists() && file.length() > 0) {
                     return file.absolutePath
                 }
             }
-        }
-        val defaultFile = getCachedProfileFile(context, "default_user")
-        if (defaultFile.exists() && defaultFile.length() > 0) {
-            return defaultFile.absolutePath
         }
         return null
     }
@@ -83,13 +105,16 @@ object ProfileImageCacheHelper {
             return
         }
 
+        deleteLegacyDefaultCache(context)
+
         val nonNullIds = userIdentifiers.mapNotNull {
             val clean = sanitizeIdentifier(it)
-            if (clean.isNotEmpty()) clean else null
-        }.distinct().toMutableList()
+            if (clean.isNotEmpty() && getSanitizedKey(clean).isNotBlank()) clean else null
+        }.distinct()
 
-        if (!nonNullIds.contains("default_user")) {
-            nonNullIds.add("default_user")
+        if (nonNullIds.isEmpty()) {
+            onResult("")
+            return
         }
 
         // If it's already a valid local file on disk, copy to all cache targets and return primary target

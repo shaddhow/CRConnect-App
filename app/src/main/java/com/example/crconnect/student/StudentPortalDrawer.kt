@@ -241,7 +241,7 @@ fun StudentPortalDrawerContent(
                                 Text(
                                     text = if (profile.isCr) "CR PASS" else "STUDENT",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isDark) Color(0xFF34D399) else Color(0xFF059669),
                                     letterSpacing = 0.5.sp

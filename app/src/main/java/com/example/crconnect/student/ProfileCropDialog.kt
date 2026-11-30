@@ -208,7 +208,8 @@ fun ProfileCropDialog(
                             if (croppedUri != null) {
                                 onCropSuccess(croppedUri)
                             } else {
-                                onCropSuccess(imageUri)
+                                com.example.crconnect.CustomToast.show(context, "Could not process selected image")
+                                onDismiss()
                             }
                         },
                         modifier = Modifier
@@ -253,13 +254,38 @@ private fun cropBitmapWithTransform(
     targetSize: Int = 512
 ): Uri? {
     return try {
+        val maxDecodeDim = 1536
         val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val source = ImageDecoder.createSource(context.contentResolver, uri)
-            ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+            ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 decoder.isMutableRequired = true
+                val w = info.size.width
+                val h = info.size.height
+                if (w > maxDecodeDim || h > maxDecodeDim) {
+                    val ratio = maxDecodeDim.toFloat() / maxOf(w, h)
+                    decoder.setTargetSize(
+                        (w * ratio).toInt().coerceAtLeast(1),
+                        (h * ratio).toInt().coerceAtLeast(1)
+                    )
+                }
             }
         } else {
-            MediaStore.Images.Media.getBitmap(context.contentResolver, uri)
+            val boundsOpts = android.graphics.BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                android.graphics.BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            var sampleSize = 1
+            while (boundsOpts.outWidth / sampleSize > maxDecodeDim || boundsOpts.outHeight / sampleSize > maxDecodeDim) {
+                sampleSize *= 2
+            }
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+            }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                android.graphics.BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return null
         }
 
         val density = context.resources.displayMetrics.density
@@ -290,12 +316,21 @@ private fun cropBitmapWithTransform(
         val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
 
         canvas.drawBitmap(bitmap, matrix, paint)
+        bitmap.recycle()
+
+        // Clean up any leftover cropped temp files before saving the new one
+        context.filesDir.listFiles()?.forEach { existing ->
+            if (existing.name.startsWith("cropped_profile_") && existing.name.endsWith(".jpg")) {
+                existing.delete()
+            }
+        }
 
         val file = File(context.filesDir, "cropped_profile_${System.currentTimeMillis()}.jpg")
-        val stream = FileOutputStream(file)
-        outputBitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)
-        stream.flush()
-        stream.close()
+        FileOutputStream(file).use { stream ->
+            outputBitmap.compress(Bitmap.CompressFormat.JPEG, 92, stream)
+            stream.flush()
+        }
+        outputBitmap.recycle()
         Uri.fromFile(file)
     } catch (e: Exception) {
         null

@@ -163,6 +163,7 @@ public class TeacherDashboardActivity extends AppCompatActivity {
     private int activeSectionStudentCount = 0;
     private TextView tvTpBigSecNumber, tvTpSecName, tvTpStudents, tvTpVotes, tvTpTurnout;
     private TextView tvTpAvatar, tvTpName, tvTpEmail, tvTpChipDept, tvTpTeacherCode, tvTpRole, tvTpDepartment, tvTpElectionStatus, tvNavHeaderName, tvNavHeaderRole;
+    private ImageView imgTpAvatar, imgNavHeaderProfile;
     private View btnReleaseTeacherSection;
     private MaterialButton btnTpEditProfile, btnTpSecurity, btnTpLogout;
 
@@ -668,7 +669,9 @@ public class TeacherDashboardActivity extends AppCompatActivity {
 
                                 if (profileImg != null && !profileImg.isEmpty()) {
                                     sessionManager.setProfileImageUrl(profileImg);
-                                    Glide.with(TeacherDashboardActivity.this).load(profileImg).placeholder(R.drawable.ic_app_main).error(R.drawable.ic_app_main).circleCrop().into(imgUserProfile);
+                                    loadProfileImage(TeacherDashboardActivity.this, profileImg, imgUserProfile);
+                                    loadProfileImage(TeacherDashboardActivity.this, profileImg, imgNavHeaderProfile);
+                                    bindTeacherProfileInfo();
                                 }
 
                                 String effectiveIntake = sessionManager.getAssignedIntakes();
@@ -717,7 +720,7 @@ public class TeacherDashboardActivity extends AppCompatActivity {
 
         String cachedProfileImg = sessionManager.getProfileImageUrl();
         if (cachedProfileImg != null && !cachedProfileImg.isEmpty()) {
-            Glide.with(this).load(cachedProfileImg).placeholder(R.drawable.ic_app_main).error(R.drawable.ic_app_main).circleCrop().into(imgUserProfile);
+            loadProfileImage(this, cachedProfileImg, imgUserProfile);
         } else {
             Glide.with(this).load(R.drawable.ic_app_main).circleCrop().into(imgUserProfile);
         }
@@ -747,6 +750,7 @@ public class TeacherDashboardActivity extends AppCompatActivity {
         tvTpVotes = findViewById(R.id.tvTpVotes);
         tvTpTurnout = findViewById(R.id.tvTpTurnout);
         tvTpAvatar = findViewById(R.id.tvTpAvatar);
+        imgTpAvatar = findViewById(R.id.imgTpAvatar);
         tvTpName = findViewById(R.id.tvTpName);
         tvTpEmail = findViewById(R.id.tvTpEmail);
         tvTpChipDept = findViewById(R.id.tvTpChipDept);
@@ -779,6 +783,12 @@ public class TeacherDashboardActivity extends AppCompatActivity {
                 profileImagePickerLauncher.launch(intent);
             });
         }
+        View.OnClickListener avatarPickListener = v -> {
+            Intent intent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+            profileImagePickerLauncher.launch(intent);
+        };
+        if (imgTpAvatar != null) imgTpAvatar.setOnClickListener(avatarPickListener);
+        if (tvTpAvatar != null) tvTpAvatar.setOnClickListener(avatarPickListener);
         if (btnTpSecurity != null) {
             btnTpSecurity.setOnClickListener(v -> CustomToast.show(this, "Security settings (Secured by Firebase Auth & Admin Role)"));
         }
@@ -1168,7 +1178,8 @@ public class TeacherDashboardActivity extends AppCompatActivity {
         // Header View Bindings
         TextView tvNavName = findViewById(R.id.tvNavHeaderName);
         TextView tvNavRole = findViewById(R.id.tvNavHeaderRole);
-        ImageView imgNavProfile = findViewById(R.id.imgNavHeaderProfile);
+        imgNavHeaderProfile = findViewById(R.id.imgNavHeaderProfile);
+        ImageView imgNavProfile = imgNavHeaderProfile;
 
         if (tvNavName != null && sessionManager != null && sessionManager.getUserName() != null && !sessionManager.getUserName().isEmpty()) {
             tvNavName.setText(sessionManager.getUserName());
@@ -1181,7 +1192,7 @@ public class TeacherDashboardActivity extends AppCompatActivity {
         if (imgNavProfile != null && sessionManager != null) {
             String cachedImg = sessionManager.getProfileImageUrl();
             if (cachedImg != null && !cachedImg.isEmpty()) {
-                Glide.with(this).load(cachedImg).placeholder(R.drawable.ic_crconnect_logo).error(R.drawable.ic_crconnect_logo).circleCrop().into(imgNavProfile);
+                loadProfileImage(this, cachedImg, imgNavProfile);
             }
         }
 
@@ -4250,49 +4261,149 @@ public class TeacherDashboardActivity extends AppCompatActivity {
 
     private void uploadProfilePictureToFirebase(Uri imageUri) {
         try {
-            Bitmap bitmap;
+            final int maxDecodeDim = 1024;
+            Bitmap decodedBitmap;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), imageUri));
+                decodedBitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), imageUri), (decoder, info, source) -> {
+                    int w = info.getSize().getWidth();
+                    int h = info.getSize().getHeight();
+                    if (w > maxDecodeDim || h > maxDecodeDim) {
+                        float ratio = (float) maxDecodeDim / Math.max(w, h);
+                        decoder.setTargetSize(Math.max(1, Math.round(w * ratio)), Math.max(1, Math.round(h * ratio)));
+                    }
+                });
             } else {
-                bitmap = MediaStore.Images.Media.getBitmap(getContentResolver(), imageUri);
+                BitmapFactory.Options boundsOpts = new BitmapFactory.Options();
+                boundsOpts.inJustDecodeBounds = true;
+                try (java.io.InputStream is = getContentResolver().openInputStream(imageUri)) {
+                    BitmapFactory.decodeStream(is, null, boundsOpts);
+                }
+                int sampleSize = 1;
+                while (boundsOpts.outWidth / sampleSize > maxDecodeDim || boundsOpts.outHeight / sampleSize > maxDecodeDim) {
+                    sampleSize *= 2;
+                }
+                BitmapFactory.Options decodeOpts = new BitmapFactory.Options();
+                decodeOpts.inSampleSize = sampleSize;
+                try (java.io.InputStream is = getContentResolver().openInputStream(imageUri)) {
+                    decodedBitmap = BitmapFactory.decodeStream(is, null, decodeOpts);
+                }
             }
 
-            ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 70, baos);
-            byte[] data = baos.toByteArray();
-            String base64Image = "data:image/jpeg;base64," + Base64.encodeToString(data, Base64.NO_WRAP);
+            if (decodedBitmap == null) {
+                CustomToast.show(this, "Could not load selected image");
+                return;
+            }
+
+            int uploadMaxDim = 512;
+            Bitmap uploadBitmap = decodedBitmap;
+            if (decodedBitmap.getWidth() > uploadMaxDim || decodedBitmap.getHeight() > uploadMaxDim) {
+                float factor = (float) uploadMaxDim / Math.max(decodedBitmap.getWidth(), decodedBitmap.getHeight());
+                uploadBitmap = Bitmap.createScaledBitmap(
+                    decodedBitmap,
+                    Math.max(1, Math.round(decodedBitmap.getWidth() * factor)),
+                    Math.max(1, Math.round(decodedBitmap.getHeight() * factor)),
+                    true
+                );
+            }
+
+            ByteArrayOutputStream uploadBaos = new ByteArrayOutputStream();
+            uploadBitmap.compress(Bitmap.CompressFormat.JPEG, 85, uploadBaos);
+            byte[] uploadBytes = uploadBaos.toByteArray();
+
+            int base64MaxDim = 320;
+            Bitmap compactBitmap = uploadBitmap;
+            if (uploadBitmap.getWidth() > base64MaxDim || uploadBitmap.getHeight() > base64MaxDim) {
+                float factor = (float) base64MaxDim / Math.max(uploadBitmap.getWidth(), uploadBitmap.getHeight());
+                compactBitmap = Bitmap.createScaledBitmap(
+                    uploadBitmap,
+                    Math.max(1, Math.round(uploadBitmap.getWidth() * factor)),
+                    Math.max(1, Math.round(uploadBitmap.getHeight() * factor)),
+                    true
+                );
+            }
+            ByteArrayOutputStream base64Baos = new ByteArrayOutputStream();
+            compactBitmap.compress(Bitmap.CompressFormat.JPEG, 70, base64Baos);
+            String base64Image = "data:image/jpeg;base64," + Base64.encodeToString(base64Baos.toByteArray(), Base64.NO_WRAP);
 
             sessionManager.setProfileImageUrl(base64Image);
-            Glide.with(this).load(bitmap).circleCrop().into(imgUserProfile);
+            if (imgUserProfile != null) {
+                Glide.with(this).load(uploadBitmap).circleCrop().into(imgUserProfile);
+            }
+            if (imgTpAvatar != null && tvTpAvatar != null) {
+                imgTpAvatar.setVisibility(View.VISIBLE);
+                tvTpAvatar.setVisibility(View.GONE);
+                Glide.with(this).load(uploadBitmap).circleCrop().into(imgTpAvatar);
+            }
+            if (imgNavHeaderProfile != null) {
+                Glide.with(this).load(uploadBitmap).circleCrop().into(imgNavHeaderProfile);
+            }
+            CustomToast.show(this, "Profile picture updated successfully");
 
             FirebaseUser currentUser = FirebaseAuth.getInstance().getCurrentUser();
             String uid = currentUser != null ? currentUser.getUid() : "";
+            String userEmail = sessionManager.getUserEmail();
             String rawTeacherId = sessionManager.getUserID();
             String sanitizedTeacherId = rawTeacherId != null ? rawTeacherId.replace(".", "_").replace("@", "_").replace("#", "_").replace("$", "_").replace("[", "_").replace("]", "_") : "";
+            if (sanitizedTeacherId.equals("--") || sanitizedTeacherId.equalsIgnoreCase("null")) sanitizedTeacherId = "";
+
+            ProfileImageCacheHelper.INSTANCE.saveAndCacheProfileImage(
+                this,
+                base64Image,
+                new String[]{ uid, sanitizedTeacherId, userEmail },
+                cachedPath -> {
+                    if (cachedPath != null && !cachedPath.isEmpty()) {
+                        sessionManager.setProfileImageUrl(cachedPath);
+                    }
+                    return kotlin.Unit.INSTANCE;
+                }
+            );
 
             Map<String, Object> imgUpdate = new HashMap<>();
             imgUpdate.put("profileImageUrl", base64Image);
 
             if (!uid.isEmpty()) {
                 dbRef.child("users").child(uid).updateChildren(imgUpdate);
-                FirebaseFirestore.getInstance().collection("users").document(uid).update(imgUpdate);
+                FirebaseFirestore.getInstance().collection("users").document(uid)
+                    .set(imgUpdate, com.google.firebase.firestore.SetOptions.merge());
             }
             if (!sanitizedTeacherId.isEmpty()) {
                 dbRef.child("users").child(sanitizedTeacherId).updateChildren(imgUpdate);
-                FirebaseFirestore.getInstance().collection("users").document(sanitizedTeacherId).update(imgUpdate);
+                FirebaseFirestore.getInstance().collection("users").document(sanitizedTeacherId)
+                    .set(imgUpdate, com.google.firebase.firestore.SetOptions.merge());
             }
+
+            String storageKey = !uid.isEmpty() ? uid : (!sanitizedTeacherId.isEmpty() ? sanitizedTeacherId : "teacher_" + System.currentTimeMillis());
+            com.google.firebase.storage.StorageReference photoRef = com.google.firebase.storage.FirebaseStorage.getInstance()
+                .getReference().child("profile_images/" + storageKey + ".jpg");
+            final String finalSanitizedTeacherId = sanitizedTeacherId;
+            photoRef.putBytes(uploadBytes)
+                .addOnSuccessListener(taskSnapshot -> photoRef.getDownloadUrl().addOnSuccessListener(downloadUri -> {
+                    String remoteUrl = downloadUri.toString();
+                    Map<String, Object> remoteUpdate = new HashMap<>();
+                    remoteUpdate.put("profileImageUrl", remoteUrl);
+                    if (!uid.isEmpty()) {
+                        dbRef.child("users").child(uid).updateChildren(remoteUpdate);
+                        FirebaseFirestore.getInstance().collection("users").document(uid)
+                            .set(remoteUpdate, com.google.firebase.firestore.SetOptions.merge());
+                    }
+                    if (!finalSanitizedTeacherId.isEmpty()) {
+                        dbRef.child("users").child(finalSanitizedTeacherId).updateChildren(remoteUpdate);
+                        FirebaseFirestore.getInstance().collection("users").document(finalSanitizedTeacherId)
+                            .set(remoteUpdate, com.google.firebase.firestore.SetOptions.merge());
+                    }
+                }))
+                .addOnFailureListener(e -> Log.w("TeacherDashboard", "Firebase Storage upload failed, keeping base64", e));
         } catch (Exception e) {
             Log.e("TeacherDashboard", "Error uploading profile image", e);
+            CustomToast.show(this, "Failed to update profile picture");
         }
     }
 
     private void loadProfileImage(Context context, String urlOrBase64, ImageView imageView) {
         try {
             if (urlOrBase64 == null || urlOrBase64.isEmpty() || imageView == null) return;
-            if (urlOrBase64.startsWith("data:image")) {
-                String cleanBase64 = urlOrBase64.substring(urlOrBase64.indexOf(",") + 1);
-                byte[] decodedBytes = Base64.decode(cleanBase64, Base64.DEFAULT);
-                Bitmap bitmap = BitmapFactory.decodeByteArray(decodedBytes, 0, decodedBytes.length);
+            Bitmap bitmap = ProfileImageCacheHelper.INSTANCE.loadBitmapFromPathOrBase64(urlOrBase64);
+            if (bitmap != null) {
                 Glide.with(context).load(bitmap).placeholder(R.drawable.ic_app_main).error(R.drawable.ic_app_main).circleCrop().into(imageView);
             } else {
                 Glide.with(context).load(urlOrBase64).placeholder(R.drawable.ic_app_main).error(R.drawable.ic_app_main).circleCrop().into(imageView);
@@ -4876,6 +4987,20 @@ public class TeacherDashboardActivity extends AppCompatActivity {
 
         if (tvTpAvatar != null) {
             tvTpAvatar.setText(getInitials(userName));
+        }
+        String cachedProfileImg = sessionManager != null ? sessionManager.getProfileImageUrl() : "";
+        if (imgTpAvatar != null && tvTpAvatar != null) {
+            if (cachedProfileImg != null && !cachedProfileImg.isEmpty()) {
+                imgTpAvatar.setVisibility(View.VISIBLE);
+                tvTpAvatar.setVisibility(View.GONE);
+                loadProfileImage(this, cachedProfileImg, imgTpAvatar);
+            } else {
+                imgTpAvatar.setVisibility(View.GONE);
+                tvTpAvatar.setVisibility(View.VISIBLE);
+            }
+        }
+        if (imgNavHeaderProfile != null && cachedProfileImg != null && !cachedProfileImg.isEmpty()) {
+            loadProfileImage(this, cachedProfileImg, imgNavHeaderProfile);
         }
 
         if (tvNavHeaderName != null) tvNavHeaderName.setText(userName);
