@@ -283,9 +283,36 @@ private fun cropBitmapWithTransform(
             val decodeOpts = android.graphics.BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
             }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
+            val rawDecoded = context.contentResolver.openInputStream(uri)?.use { stream ->
                 android.graphics.BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: return null
+
+            val exifOrientation = try {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    android.media.ExifInterface(stream).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: android.media.ExifInterface.ORIENTATION_NORMAL
+            } catch (_: Exception) {
+                android.media.ExifInterface.ORIENTATION_NORMAL
+            }
+
+            val exifMatrix = Matrix()
+            when (exifOrientation) {
+                android.media.ExifInterface.ORIENTATION_ROTATE_90 -> exifMatrix.postRotate(90f)
+                android.media.ExifInterface.ORIENTATION_ROTATE_180 -> exifMatrix.postRotate(180f)
+                android.media.ExifInterface.ORIENTATION_ROTATE_270 -> exifMatrix.postRotate(270f)
+                android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> exifMatrix.postScale(-1f, 1f)
+                android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> exifMatrix.postScale(1f, -1f)
+            }
+            if (!exifMatrix.isIdentity) {
+                val rotated = Bitmap.createBitmap(rawDecoded, 0, 0, rawDecoded.width, rawDecoded.height, exifMatrix, true)
+                if (rotated !== rawDecoded) rawDecoded.recycle()
+                rotated
+            } else {
+                rawDecoded
+            }
         }
 
         val density = context.resources.displayMetrics.density

@@ -2042,7 +2042,10 @@ class StudentPortalViewModel : ViewModel() {
                 val imgUpdate = mapOf<String, Any>("profileImageUrl" to base64Image)
                 if (uid != null) {
                     dbRef.child("users").child(uid).child("profileImageUrl").setValue(base64Image)
-                        .addOnFailureListener { e -> Log.w("StudentPortalViewModel", "RTDB base64 update failed", e) }
+                        .addOnFailureListener { e ->
+                            Log.w("StudentPortalViewModel", "RTDB base64 update failed", e)
+                            showToast("Saved locally; cloud sync failed")
+                        }
                     firestore.collection("users").document(uid).set(imgUpdate, SetOptions.merge())
                         .addOnFailureListener { e -> Log.w("StudentPortalViewModel", "Firestore base64 update failed", e) }
                 }
