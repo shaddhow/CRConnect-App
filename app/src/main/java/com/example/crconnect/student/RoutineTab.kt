@@ -38,7 +38,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1490,8 +1493,8 @@ fun RoutineTab(
         ModalBottomSheet(
             onDismissRequest = onCloseAddClass,
             sheetState = sheetState,
-            containerColor = if (isDark) Color(0xFF111827) else Color.White,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = if (isDark) Color(0xFF0A0E1A) else Color(0xFFF3F6FC),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             windowInsets = WindowInsets(0, 0, 0, 0),
             dragHandle = {
                 Box(
@@ -3143,15 +3146,20 @@ private fun AddClassBottomSheetContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
+                    .height(46.dp)
+                    .shadow(
+                        elevation = if (isDark) 0.dp else 2.dp,
+                        shape = RoundedCornerShape(14.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.05f)
+                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isDark) Color(0xFF131B2E) else Color.White)
                     .border(
                         1.dp,
-                        if (isDark) Color(0x26FFFFFF) else Color(0x14000000),
-                        RoundedCornerShape(12.dp)
+                        if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                        RoundedCornerShape(14.dp)
                     )
-                    .padding(3.dp),
+                    .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 listOf(false to "Edit Details", true to "Move / Reschedule").forEach { (resched, label) ->
@@ -3160,11 +3168,13 @@ private fun AddClassBottomSheetContent(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(
                                 if (selected) {
-                                    if (isDark) Color(0xFF334155) else Color.White
-                                } else Color.Transparent
+                                    Brush.linearGradient(colors = currentPalette)
+                                } else {
+                                    SolidColor(Color.Transparent)
+                                }
                             )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -3175,9 +3185,9 @@ private fun AddClassBottomSheetContent(
                         Text(
                             text = label,
                             fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) currentPalette.first() else MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -3339,45 +3349,49 @@ private fun AddClassBottomSheetContent(
         }
     }
 
-        // Symmetrical 7-Day Week Strip (No horizontal cutoff, evenly distributed)
+        // Symmetrical 7-Day Week Strip (Card container matching app aesthetic)
         if (scheduleDays.isNotEmpty()) {
-            Row(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                shape = RoundedCornerShape(16.dp),
+                color = if (isDark) Color(0xFF131B2E) else Color.White,
+                border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
+                shadowElevation = if (isDark) 0.dp else 2.dp
             ) {
-                scheduleDays.forEach { day ->
-                    val isSelected = day.dayIndex == selectedDayIndex
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(
-                                if (isSelected) {
-                                    Brush.linearGradient(colors = currentPalette)
-                                } else {
-                                    SolidColor(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
-                                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    scheduleDays.forEach { day ->
+                        val isSelected = day.dayIndex == selectedDayIndex
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(
+                                    if (isSelected) {
+                                        Brush.linearGradient(colors = currentPalette)
+                                    } else {
+                                        SolidColor(Color.Transparent)
+                                    }
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onSelectDay(day.dayIndex) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = day.shortName,
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            .border(
-                                width = 1.dp,
-                                color = if (isSelected) Color.Transparent
-                                else if (isDark) Color(0x26FFFFFF) else Color(0x14000000),
-                                shape = RoundedCornerShape(11.dp)
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { onSelectDay(day.dayIndex) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = day.shortName,
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        }
                     }
                 }
             }
@@ -3429,43 +3443,53 @@ private fun AddClassBottomSheetContent(
                             }
                         }
                     } else {
-                        // 1. COMPACT CARD COLOR PALETTE PICKER (Edit Details & Add Class)
-                        Row(
+                        // 1. SLEEK CARD COLOR PALETTE PICKER (Edit Details & Add Class)
+                        Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            shape = RoundedCornerShape(14.dp),
+                            color = currentPalette.first().copy(alpha = if (isDark) 0.12f else 0.06f),
+                            border = BorderStroke(1.dp, currentPalette.first().copy(alpha = if (isDark) 0.25f else 0.16f))
                         ) {
-                            Text(
-                                text = "Card Color",
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Card Color",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                accentPalettes.forEachIndexed { index, palette ->
-                                    val isSelected = selectedAccentIndex == index
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(Brush.linearGradient(palette))
-                                            .then(
-                                                if (isSelected) {
-                                                    Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                                                } else Modifier
-                                            )
-                                            .clickable { selectedAccentIndex = index },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = Icons.Default.Check,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(12.dp)
-                                            )
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    accentPalettes.forEachIndexed { index, palette ->
+                                        val isSelected = selectedAccentIndex == index
+                                        Box(
+                                            modifier = Modifier
+                                                .size(24.dp)
+                                                .clip(CircleShape)
+                                                .background(Brush.linearGradient(palette))
+                                                .then(
+                                                    if (isSelected) {
+                                                        Modifier.border(2.5.dp, Color.White, CircleShape)
+                                                            .border(1.dp, palette.first(), CircleShape)
+                                                    } else Modifier
+                                                )
+                                                .clickable { selectedAccentIndex = index },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -3476,9 +3500,10 @@ private fun AddClassBottomSheetContent(
                     if (isEditing && isRescheduleMode) {
                         // Optional "Swap to another course?" toggle in Reschedule Mode
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (isDark) Color(0xFF131B2E) else Color.White,
+                            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
+                            shadowElevation = if (isDark) 0.dp else 1.dp,
                             onClick = { showSwapCourse = !showSwapCourse },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -3571,59 +3596,32 @@ private fun AddClassBottomSheetContent(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            OutlinedTextField(
+                            ModernSheetInputField(
                                 value = courseName,
                                 onValueChange = {
                                     courseName = it
                                     if (it.isNotBlank()) courseError = false
                                 },
-                                singleLine = true,
+                                label = "Course Code",
+                                placeholder = "e.g., CSE 210",
+                                icon = Icons.Default.Description,
+                                accentColor = currentPalette.first(),
+                                isDark = isDark,
                                 isError = courseError,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                label = { Text("Course Code") },
-                                placeholder = { Text("e.g., CSE 210") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Description,
-                                        contentDescription = null,
-                                        tint = currentPalette.first(),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                modifier = Modifier.weight(1.3f),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = currentPalette.first(),
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                    errorBorderColor = Color(0xFFDC2626),
-                                    focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                    unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                                )
+                                imeAction = ImeAction.Next,
+                                modifier = Modifier.weight(1.3f)
                             )
 
-                            OutlinedTextField(
+                            ModernSheetInputField(
                                 value = faculty,
                                 onValueChange = { faculty = it },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                label = { Text("Faculty") },
-                                placeholder = { Text("e.g., MDSS") },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = currentPalette.first(),
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                },
-                                modifier = Modifier.weight(0.9f),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = currentPalette.first(),
-                                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                                    focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                                    unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                                )
+                                label = "Faculty",
+                                placeholder = "e.g., MDSS",
+                                icon = Icons.Default.Person,
+                                accentColor = currentPalette.first(),
+                                isDark = isDark,
+                                imeAction = ImeAction.Next,
+                                modifier = Modifier.weight(0.9f)
                             )
                         }
 
@@ -3658,26 +3656,26 @@ private fun AddClassBottomSheetContent(
                                     val isSelected = timeSlot == slot
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(12.dp))
                                             .background(
-                                                if (isSelected) (if (isDark) Color(0xFF1E3A8A) else Color(0xFFDBEAFE))
-                                                else (if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
+                                                if (isSelected) currentPalette.first().copy(alpha = if (isDark) 0.22f else 0.12f)
+                                                else (if (isDark) Color(0xFF131B2E) else Color.White)
                                             )
                                             .border(
                                                 1.dp,
-                                                if (isSelected) (if (isDark) Color(0xFF60A5FA) else Color(0xFF3B82F6))
-                                                else Color.Transparent,
-                                                RoundedCornerShape(10.dp)
+                                                if (isSelected) currentPalette.first()
+                                                else if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                                                RoundedCornerShape(12.dp)
                                             )
                                             .clickable { timeSlot = slot }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
                                     ) {
                                         Text(
                                             text = slot,
                                             fontFamily = PlusJakartaSansFontFamily,
                                             fontSize = 11.5.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) (if (isDark) Color(0xFF93C5FD) else Color(0xFF1D4ED8))
+                                            color = if (isSelected) currentPalette.first()
                                             else MaterialTheme.colorScheme.onSurface
                                         )
                                     }
@@ -3687,54 +3685,28 @@ private fun AddClassBottomSheetContent(
                     }
 
                     // 6. TIME SLOT (Full Width so time never clips) & ROOM NO
-                    OutlinedTextField(
+                    ModernSheetInputField(
                         value = timeSlot,
                         onValueChange = { timeSlot = it },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        label = { Text("Time Slot") },
-                        placeholder = { Text("08:15 AM - 09:45 AM") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.AccessTime,
-                                contentDescription = null,
-                                tint = currentPalette.first(),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = currentPalette.first(),
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                            unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                        )
+                        label = "Time Slot",
+                        placeholder = "08:15 AM - 09:45 AM",
+                        icon = Icons.Default.AccessTime,
+                        accentColor = currentPalette.first(),
+                        isDark = isDark,
+                        imeAction = ImeAction.Next,
+                        modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
+                    ModernSheetInputField(
                         value = room,
                         onValueChange = { room = it },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        label = { Text("Room No") },
-                        placeholder = { Text("Room 602") },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Home,
-                                contentDescription = null,
-                                tint = currentPalette.first(),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = currentPalette.first(),
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                            focusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC),
-                            unfocusedContainerColor = if (isDark) Color(0xFF1E293B) else Color(0xFFF8FAFC)
-                        )
+                        label = "Room No",
+                        placeholder = "Room 602",
+                        icon = Icons.Default.Home,
+                        accentColor = currentPalette.first(),
+                        isDark = isDark,
+                        imeAction = ImeAction.Done,
+                        modifier = Modifier.fillMaxWidth()
                     )
 
                     // 7. Conflict Detection & No-Change Check
@@ -3853,16 +3825,26 @@ private fun AddClassBottomSheetContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
-                            .alpha(if (canSubmit) 1f else 0.45f)
                             .shadow(
-                                elevation = if (canSubmit) 6.dp else 0.dp,
+                                elevation = if (canSubmit) 8.dp else 0.dp,
                                 shape = RoundedCornerShape(14.dp),
                                 ambientColor = currentPalette.first().copy(alpha = 0.45f),
                                 spotColor = currentPalette.first().copy(alpha = 0.45f)
                             )
                             .clip(RoundedCornerShape(14.dp))
-                            .background(brush = Brush.linearGradient(colors = currentPalette))
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(14.dp))
+                            .then(
+                                if (canSubmit) {
+                                    Modifier.background(brush = Brush.linearGradient(colors = currentPalette))
+                                } else {
+                                    Modifier.background(if (isDark) Color(0xFF1E293B) else Color(0xFFE2E8F0))
+                                }
+                            )
+                            .border(
+                                1.dp,
+                                if (canSubmit) Color.White.copy(alpha = 0.25f)
+                                else if (isDark) Color(0xFF334155) else Color(0xFFCBD5E1),
+                                RoundedCornerShape(14.dp)
+                            )
                             .clickable {
                                 if (!hasChanges) {
                                     onShowToast("No changes made")
@@ -3920,7 +3902,7 @@ private fun AddClassBottomSheetContent(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = if (canSubmit) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
@@ -3932,7 +3914,7 @@ private fun AddClassBottomSheetContent(
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = if (canSubmit) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -4791,6 +4773,107 @@ private fun RoutineThemedDialog(
                 }
 
                 content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModernSheetInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String,
+    icon: ImageVector,
+    accentColor: Color,
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    imeAction: ImeAction = ImeAction.Next
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    val borderColor = when {
+        isError -> Color(0xFFDC2626)
+        isFocused -> accentColor
+        isDark -> Color(0xFF24354D)
+        else -> Color(0xFFE2E8F0)
+    }
+    val containerBg = when {
+        isFocused && isDark -> Color(0xFF172236)
+        isFocused -> Color.White
+        isDark -> Color(0xFF131B2E)
+        else -> Color.White
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = label,
+            fontFamily = PlusJakartaSansFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isError) Color(0xFFDC2626) else if (isFocused) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 2.dp)
+        )
+
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = containerBg,
+            border = BorderStroke(if (isFocused || isError) 1.5.dp else 1.dp, borderColor),
+            shadowElevation = if (isFocused && !isDark) 2.dp else 0.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(accentColor.copy(alpha = if (isDark) 0.18f else 0.1f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isError) Color(0xFFDC2626) else accentColor,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                        textStyle = TextStyle(
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        ),
+                        cursorBrush = SolidColor(accentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { isFocused = it.isFocused }
+                    )
+                }
             }
         }
     }

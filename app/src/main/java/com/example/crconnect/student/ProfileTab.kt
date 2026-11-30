@@ -2618,13 +2618,21 @@ fun ProfileTab(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                        Text(
-                                            text = "Tactile Haptics",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                text = "Tactile Haptics",
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Subtle vibration feedback",
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                     GlassySmoothSwitch(
                                         checked = hapticsEnabled,
@@ -2701,13 +2709,21 @@ fun ProfileTab(
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
-                                        Text(
-                                            text = "Sync Routine Schedule",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
+                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                text = "Sync Routine Schedule",
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Fetch latest classes from cloud",
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
 
                                     Surface(
