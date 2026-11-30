@@ -353,6 +353,7 @@ fun StudentPortalScreen(
                                 onUpdateAdvisorInfo = { name, email -> viewModel.updateAdvisorInfo(name, email, context) },
                                 onUpdateCurrentTerm = { term -> viewModel.updateCurrentTerm(term, context) },
                                 onSecuritySettings = { isSecurityDialogOpen = true },
+                                onSyncRoutine = { viewModel.syncRoutineFromCloud(context) },
                                 onCheckUpdate = { viewModel.checkForAppUpdates(context, forceCheck = true) },
                                 onShowUpdateDialog = { viewModel.showUpdateDialog() },
                                 onNavigateToAttendance = { viewModel.selectTab(1) },

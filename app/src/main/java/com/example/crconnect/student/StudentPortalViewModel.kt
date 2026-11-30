@@ -313,6 +313,18 @@ class StudentPortalViewModel : ViewModel() {
         }
     }
 
+    fun syncRoutineFromCloud(context: Context) {
+        try {
+            RoutineRepository(context).clearEntries()
+            loadFirestoreRoutineToCache(context)
+            setupFirestoreRoutines()
+            showToast("Syncing routine schedule from server...")
+        } catch (e: Exception) {
+            Log.e("StudentPortalViewModel", "Failed to sync routine from cloud", e)
+            showToast("Failed to sync routine")
+        }
+    }
+
     private fun loadFirestoreRoutineToCache(context: Context) {
         try {
             val session = SessionManager(context)
