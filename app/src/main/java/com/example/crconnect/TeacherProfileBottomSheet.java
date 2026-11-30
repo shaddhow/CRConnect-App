@@ -178,9 +178,16 @@ public class TeacherProfileBottomSheet extends BottomSheetDialogFragment {
         }
 
         if (profileImg != null && !profileImg.isEmpty() && imgAvatar != null && tvAvatarText != null) {
-            imgAvatar.setVisibility(View.VISIBLE);
-            tvAvatarText.setVisibility(View.GONE);
-            Glide.with(this).load(profileImg).placeholder(R.drawable.ic_app_main).error(R.drawable.ic_app_main).circleCrop().into(imgAvatar);
+            android.graphics.Bitmap decodedBitmap = ProfileImageCacheHelper.INSTANCE.loadBitmapFromPathOrBase64(profileImg);
+            if (decodedBitmap != null) {
+                imgAvatar.setVisibility(View.VISIBLE);
+                tvAvatarText.setVisibility(View.GONE);
+                Glide.with(this).load(decodedBitmap).circleCrop().into(imgAvatar);
+            } else {
+                imgAvatar.setVisibility(View.VISIBLE);
+                tvAvatarText.setVisibility(View.GONE);
+                Glide.with(this).load(profileImg).placeholder(R.drawable.ic_app_main).error(R.drawable.ic_app_main).circleCrop().into(imgAvatar);
+            }
         }
 
 

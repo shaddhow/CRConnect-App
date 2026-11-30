@@ -132,6 +132,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
@@ -1404,8 +1405,9 @@ fun RoutineTab(
             ) {
                 classesForSelectedDay.forEachIndexed { index, classModel ->
                     val isLive = getClassTimingStatus(uiState.selectedDayIndex, classModel.timeSlot) == ClassTimingStatus.LIVE_NOW
-                    val savedColor = classModel.colorIndex ?: remember(classModel.id, classModel.courseName) {
-                        RoutineRepository(context).getClassAccentColor(classModel.id, classModel.courseName)
+                    val isInspection = LocalInspectionMode.current
+                    val savedColor = classModel.colorIndex ?: remember(classModel.id, classModel.courseName, isInspection) {
+                        if (isInspection) null else RoutineRepository(context).getClassAccentColor(classModel.id, classModel.courseName)
                     }
                     val colorVariant = if (isLive) {
                         CardColorVariant.GREEN
@@ -2714,7 +2716,8 @@ private fun AddClassBottomSheetContent(
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val routineRepo = remember(context) { RoutineRepository(context) }
+    val isInspection = LocalInspectionMode.current
+    val routineRepo = remember(context, isInspection) { if (isInspection) null else RoutineRepository(context) }
     val isEditing = editingClass != null
     var isManualMode by remember(initialManualMode, isEditing) { mutableStateOf(if (isEditing) true else initialManualMode) }
     var isRescheduleMode by remember(editingClass) { mutableStateOf(editingClass?.isRescheduled == true) }
@@ -2740,9 +2743,9 @@ private fun AddClassBottomSheetContent(
     val initialTime = remember(editingClass) {
         editingClass?.timeSlot ?: ""
     }
-    val initialColor = remember(editingClass) {
+    val initialColor = remember(editingClass, isInspection) {
         editingClass?.colorIndex ?: editingClass?.let { cls ->
-            routineRepo.getClassAccentColor(cls.id, cls.courseName)
+            routineRepo?.getClassAccentColor(cls.id, cls.courseName)
         } ?: 0
     }
 

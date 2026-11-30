@@ -344,6 +344,7 @@ public class SessionManager {
 
         if (context != null) {
             try {
+                ProfileImageCacheHelper.INSTANCE.deleteLegacyDefaultCache(context);
                 RoutineRepository repo = new RoutineRepository(context);
                 repo.clearActiveSessionOnly();
                 RoutineLocalCache.clearRoutineLocally(context);

@@ -368,7 +368,7 @@ data class StudentPortalUiState(
     val isCheckingUpdate: Boolean = false,
     val isUpdateDialogVisible: Boolean = false,
     val isUpToDateDialogVisible: Boolean = false,
-    val currentAppVersion: String = "1.1.0",
+    val currentAppVersion: String = "1.4.0",
     val apkDownloadUrl: String? = null,
     val releaseNotes: String = "",
     val isForceUpdate: Boolean = false,

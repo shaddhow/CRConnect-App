@@ -1990,19 +1990,26 @@ class StudentPortalViewModel : ViewModel() {
 
             val absolutePath = file.absolutePath
             val session = SessionManager(context)
-            session.setProfileImageUrl(absolutePath)
-
             val uid = FirebaseAuth.getInstance().currentUser?.uid
             val userEmail = session.userEmail
             val sanitizedEmailKey = userEmail.replace("@", "_").replace(".", "_")
+            val hasValidStudentId = sanitizedStudentId.isNotBlank() && sanitizedStudentId != "student" && sanitizedStudentId != "voter"
 
             // Sync with local cache manager immediately for smooth zero-lag UI
-            ProfileImageCacheHelper.saveAndCacheProfileImage(context, absolutePath, session.userID, userEmail, uid) {}
-
-            _uiState.update { currentState ->
-                currentState.copy(
-                    profile = currentState.profile.copy(profileImageUrl = absolutePath)
-                )
+            ProfileImageCacheHelper.saveAndCacheProfileImage(
+                context,
+                absolutePath,
+                uid,
+                if (hasValidStudentId) sanitizedStudentId else null,
+                userEmail
+            ) { cachedPath ->
+                val finalLocalPath = cachedPath.ifBlank { absolutePath }
+                session.setProfileImageUrl(finalLocalPath)
+                _uiState.update { currentState ->
+                    currentState.copy(
+                        profile = currentState.profile.copy(profileImageUrl = finalLocalPath)
+                    )
+                }
             }
             showToast("Profile picture updated successfully")
 
@@ -2019,6 +2026,8 @@ class StudentPortalViewModel : ViewModel() {
                     }
                     val baos = ByteArrayOutputStream()
                     scaled.compress(Bitmap.CompressFormat.JPEG, 70, baos)
+                    if (scaled !== bmp) scaled.recycle()
+                    bmp.recycle()
                     val data = baos.toByteArray()
                     "data:image/jpeg;base64," + Base64.encodeToString(data, Base64.NO_WRAP)
                 } else null
@@ -2033,9 +2042,11 @@ class StudentPortalViewModel : ViewModel() {
                 val imgUpdate = mapOf<String, Any>("profileImageUrl" to base64Image)
                 if (uid != null) {
                     dbRef.child("users").child(uid).child("profileImageUrl").setValue(base64Image)
+                        .addOnFailureListener { e -> Log.w("StudentPortalViewModel", "RTDB base64 update failed", e) }
                     firestore.collection("users").document(uid).set(imgUpdate, SetOptions.merge())
+                        .addOnFailureListener { e -> Log.w("StudentPortalViewModel", "Firestore base64 update failed", e) }
                 }
-                if (sanitizedStudentId.isNotBlank() && sanitizedStudentId != "student") {
+                if (hasValidStudentId) {
                     dbRef.child("users").child(sanitizedStudentId).child("profileImageUrl").setValue(base64Image)
                     firestore.collection("users").document(sanitizedStudentId).set(imgUpdate, SetOptions.merge())
                 }
@@ -2047,29 +2058,36 @@ class StudentPortalViewModel : ViewModel() {
 
             // Asynchronously upload to Firebase Storage to obtain cloud HTTPS URL for multi-device sync
             val storageRef = FirebaseStorage.getInstance().reference
-            val storageKey = uid ?: sanitizedStudentId.ifBlank { "user_${System.currentTimeMillis()}" }
+            val storageKey = uid ?: if (hasValidStudentId) sanitizedStudentId else "user_${System.currentTimeMillis()}"
             val photoRef = storageRef.child("profile_images/${storageKey}.jpg")
 
             photoRef.putFile(Uri.fromFile(file))
                 .addOnSuccessListener {
                     photoRef.downloadUrl.addOnSuccessListener { downloadUri ->
                         val remoteUrl = downloadUri.toString()
+                        val remoteUpdate = mapOf<String, Any>("profileImageUrl" to remoteUrl)
                         if (uid != null) {
                             dbRef.child("users").child(uid).child("profileImageUrl").setValue(remoteUrl)
-                            firestore.collection("users").document(uid).update("profileImageUrl", remoteUrl)
+                            firestore.collection("users").document(uid).set(remoteUpdate, SetOptions.merge())
                         }
-                        if (sanitizedStudentId.isNotBlank()) {
+                        if (hasValidStudentId) {
                             dbRef.child("users").child(sanitizedStudentId).child("profileImageUrl").setValue(remoteUrl)
-                            firestore.collection("users").document(sanitizedStudentId).update("profileImageUrl", remoteUrl)
+                            firestore.collection("users").document(sanitizedStudentId).set(remoteUpdate, SetOptions.merge())
                         }
                         if (sanitizedEmailKey.isNotBlank()) {
                             dbRef.child("users").child(sanitizedEmailKey).child("profileImageUrl").setValue(remoteUrl)
-                            firestore.collection("users").document(sanitizedEmailKey).update("profileImageUrl", remoteUrl)
+                            firestore.collection("users").document(sanitizedEmailKey).set(remoteUpdate, SetOptions.merge())
+                        }
+                        if (file.parentFile == context.filesDir && (file.name.startsWith("cropped_profile_") || file.name.startsWith("profile_pic_"))) {
+                            file.delete()
                         }
                     }
                 }
                 .addOnFailureListener { e ->
                     Log.w("StudentPortalViewModel", "Firebase storage upload failed, keeping base64/local image: ${e.message}")
+                    if (file.parentFile == context.filesDir && (file.name.startsWith("cropped_profile_") || file.name.startsWith("profile_pic_"))) {
+                        file.delete()
+                    }
                 }
         } catch (e: Exception) {
             showToast("Failed to update profile picture")
