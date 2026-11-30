@@ -313,6 +313,18 @@ class StudentPortalViewModel : ViewModel() {
         }
     }
 
+    fun syncRoutineFromCloud(context: Context) {
+        try {
+            RoutineRepository(context).clearEntries()
+            loadFirestoreRoutineToCache(context)
+            setupFirestoreRoutines()
+            showToast("Syncing routine schedule from server...")
+        } catch (e: Exception) {
+            Log.e("StudentPortalViewModel", "Failed to sync routine from cloud", e)
+            showToast("Failed to sync routine")
+        }
+    }
+
     private fun loadFirestoreRoutineToCache(context: Context) {
         try {
             val session = SessionManager(context)
@@ -2042,7 +2054,10 @@ class StudentPortalViewModel : ViewModel() {
                 val imgUpdate = mapOf<String, Any>("profileImageUrl" to base64Image)
                 if (uid != null) {
                     dbRef.child("users").child(uid).child("profileImageUrl").setValue(base64Image)
-                        .addOnFailureListener { e -> Log.w("StudentPortalViewModel", "RTDB base64 update failed", e) }
+                        .addOnFailureListener { e ->
+                            Log.w("StudentPortalViewModel", "RTDB base64 update failed", e)
+                            showToast("Saved locally; cloud sync failed")
+                        }
                     firestore.collection("users").document(uid).set(imgUpdate, SetOptions.merge())
                         .addOnFailureListener { e -> Log.w("StudentPortalViewModel", "Firestore base64 update failed", e) }
                 }
