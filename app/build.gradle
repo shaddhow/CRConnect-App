@@ -111,24 +111,33 @@ tasks.register('downloadFonts') {
             fontDir.mkdirs()
         }
         def fonts = [
-            'PlusJakartaSans-Medium.ttf': 'plus_jakarta_sans_medium.ttf',
-            'PlusJakartaSans-SemiBold.ttf': 'plus_jakarta_sans_semibold.ttf',
-            'PlusJakartaSans-Bold.ttf': 'plus_jakarta_sans_bold.ttf',
-            'PlusJakartaSans-ExtraBold.ttf': 'plus_jakarta_sans_extrabold.ttf'
+            'latin-500-normal.ttf': 'plus_jakarta_sans_medium.ttf',
+            'latin-600-normal.ttf': 'plus_jakarta_sans_semibold.ttf',
+            'latin-700-normal.ttf': 'plus_jakarta_sans_bold.ttf',
+            'latin-800-normal.ttf': 'plus_jakarta_sans_extrabold.ttf'
         ]
-        def baseUrl = "https://github.com/google/fonts/raw/main/ofl/plusjakartasans/static/"
+        def baseUrl = "https://cdn.jsdelivr.net/fontsource/fonts/plus-jakarta-sans@latest/"
+        def isValidTtf = { File f ->
+            if (!f.exists() || f.length() < 4) return false
+            byte[] header = new byte[4]
+            f.withInputStream { it.read(header) }
+            boolean isTrueType = (header[0] == 0x00 && header[1] == 0x01 && header[2] == 0x00 && header[3] == 0x00)
+            boolean isOpenType = (header[0] == 0x4F && header[1] == 0x54 && header[2] == 0x54 && header[3] == 0x4F)
+            return isTrueType || isOpenType
+        }
         fonts.each { remoteName, localName ->
             def targetFile = new File(fontDir, localName)
-            if (!targetFile.exists() || targetFile.length() == 0) {
+            if (!isValidTtf(targetFile)) {
                 println "Downloading $remoteName to $localName..."
-                def process = new ProcessBuilder("curl.exe", "-L", baseUrl + remoteName, "-o", targetFile.absolutePath).redirectErrorStream(true).start()
+                def process = new ProcessBuilder("curl.exe", "-fsSL", baseUrl + remoteName, "-o", targetFile.absolutePath).redirectErrorStream(true).start()
                 int exitCode = process.waitFor()
-                if (exitCode != 0) {
-                    throw new GradleException("Failed to download $remoteName, exit code $exitCode")
+                if (exitCode != 0 || !isValidTtf(targetFile)) {
+                    targetFile.delete()
+                    throw new GradleException("Failed to download valid TTF $remoteName, exit code $exitCode")
                 }
                 println "Successfully downloaded $localName"
             } else {
-                println "$localName already exists."
+                println "$localName already valid."
             }
         }
     }

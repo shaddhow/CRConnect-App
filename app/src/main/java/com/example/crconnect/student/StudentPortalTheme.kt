@@ -13,10 +13,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.crconnect.R
 
 // Color Tokens
 val Primary = Color(0xFF0062FF)
@@ -50,7 +52,13 @@ val DarkMutedText = Color(0xFF94A3B8)
 val DarkBorderColor = Color(0xFF24354D)
 val DarkInputBorderColor = Color(0xFF334155)
 
-val PlusJakartaSansFontFamily = FontFamily.SansSerif
+val PlusJakartaSansFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold)
+)
 
 private val LightColorScheme = lightColorScheme(
     primary = Primary,

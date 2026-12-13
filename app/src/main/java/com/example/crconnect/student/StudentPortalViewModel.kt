@@ -114,25 +114,7 @@ class StudentPortalViewModel : ViewModel() {
         appContext = context.applicationContext
 
         val session = SessionManager(context)
-        val storedDept = session.userDept.ifBlank { "Department of CSE, BUBT" }
-        rawDept = if (storedDept.equals("English (ENG)", ignoreCase = true) || storedDept.equals("ENG", ignoreCase = true)) {
-            val correctedDept = "Department of CSE, BUBT"
-            session.setUserDept(correctedDept)
-            val uid = FirebaseAuth.getInstance().currentUser?.uid
-            val dbRef = FirebaseDatabase.getInstance("https://crconnect-58521-default-rtdb.firebaseio.com").getReference("crconnect_db")
-            if (uid != null) {
-                dbRef.child("users").child(uid).child("dept").setValue(correctedDept)
-                dbRef.child("users").child(uid).child("department").setValue(correctedDept)
-            }
-            val rawId = session.userID.ifBlank { "student" }.replace(Regex("[^a-zA-Z0-9_]"), "_")
-            if (rawId.isNotBlank()) {
-                dbRef.child("users").child(rawId).child("dept").setValue(correctedDept)
-                dbRef.child("users").child(rawId).child("department").setValue(correctedDept)
-            }
-            correctedDept
-        } else {
-            storedDept
-        }
+        rawDept = session.userDept.ifBlank { "Department of CSE, BUBT" }
         rawIntake = session.userIntake.ifBlank { "55" }
         val secStr = if (session.userRole.contains("Teacher", ignoreCase = true)) session.assignedSection else session.userSection
         rawSec = if (secStr.isNotBlank() && secStr != "--") secStr else "6"
@@ -185,8 +167,8 @@ class StudentPortalViewModel : ViewModel() {
             cgpa = session.studentCgpa,
             profileImageUrl = resolvedPhotoUrl,
             isCr = isUserCr,
-            advisorName = session.advisorName.ifBlank { "Nasrin Akter" },
-            advisorEmail = session.advisorEmail.ifBlank { "nasrinshipa@bubt.edu.bd" },
+            advisorName = session.advisorName.ifBlank { "--" },
+            advisorEmail = session.advisorEmail.ifBlank { "--" },
             currentTerm = term.ifBlank { "--" }
         )
 
@@ -1870,6 +1852,7 @@ class StudentPortalViewModel : ViewModel() {
     fun setThemeMode(context: Context, mode: String) {
         val session = SessionManager(context)
         session.setStudentThemeMode(mode)
+        SessionManager.applyThemeMode(mode)
         _uiState.update { it.copy(themeMode = mode) }
     }
 

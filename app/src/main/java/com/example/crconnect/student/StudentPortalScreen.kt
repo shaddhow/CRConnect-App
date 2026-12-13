@@ -134,11 +134,11 @@ fun StudentPortalScreen(
     var isNotificationCenterOpen by remember { mutableStateOf(false) }
     var isNotificationSettingsOpen by remember { mutableStateOf(false) }
     var isElectionSubPageOpen by remember { mutableStateOf(false) }
-    var unreadNotificationCount by remember { mutableIntStateOf(0) }
+    val unreadNotificationCount by NotificationRepository.unreadCountFlow.collectAsState()
 
     LaunchedEffect(Unit) {
         RoutineNotificationHelper.initNotificationChannels(context)
-        unreadNotificationCount = NotificationRepository.getUnreadCount(context)
+        NotificationRepository.getUnreadCount(context)
     }
 
     LaunchedEffect(uiState.classMap) {
@@ -254,6 +254,9 @@ fun StudentPortalScreen(
                             isNavVisible = true
                             viewModel.selectTab(3) // Profile Tab
                         },
+                        onNotificationsClick = {
+                            isNotificationCenterOpen = true
+                        },
                         onSignOutClick = onSignOut
                     )
                 },
@@ -331,10 +334,6 @@ fun StudentPortalScreen(
                                 onUpdateCurrentTerm = { term -> viewModel.updateCurrentTerm(term, context) },
                                 onRefreshHistory = { viewModel.loadAttendanceHistory(context) }
                             )
-                            2 -> ElectionTab(
-                                uiState = uiState,
-                                onCastVote = { candidateId -> viewModel.castVote(candidateId) }
-                            )
                             3 -> ProfileTab(
                                 profile = uiState.profile,
                                 uiState = uiState,
@@ -378,13 +377,11 @@ fun StudentPortalScreen(
                         NotificationCenterDialog(
                             onDismiss = {
                                 isNotificationCenterOpen = false
-                                unreadNotificationCount = NotificationRepository.getUnreadCount(context)
                             },
                             onNavigateToRoutine = { viewModel.selectTab(0) },
                             onNavigateToAcademics = { viewModel.selectTab(1) },
                             onOpenSettings = {
                                 isNotificationCenterOpen = false
-                                unreadNotificationCount = NotificationRepository.getUnreadCount(context)
                                 isNotificationSettingsOpen = true
                             }
                         )
@@ -502,17 +499,9 @@ fun StudentPortalScreen(
 
                     StudentBottomNavigation(
                         selectedTab = uiState.selectedTab,
-                        isGateOpen = uiState.isGateOpen,
                         onTabSelected = { tab ->
                             isNavVisible = true
-                            if (tab == 2 && !uiState.isGateOpen) {
-                                CustomToast.show(context, "Election is currently locked by teacher")
-                            } else {
-                                viewModel.selectTab(tab)
-                            }
-                        },
-                        onLockedTabClicked = {
-                            CustomToast.show(context, "Election is currently locked by teacher")
+                            viewModel.selectTab(tab)
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
