@@ -2,6 +2,9 @@ package com.example.crconnect.student.notifications
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -13,6 +16,9 @@ object NotificationRepository {
     private const val KEY_MORNING_BRIEFING_ENABLED = "pref_morning_briefing_enabled"
     private const val KEY_CR_ANNOUNCEMENT_ENABLED = "pref_cr_announcement_enabled"
     private const val KEY_ATTENDANCE_ALERT_ENABLED = "pref_attendance_alert_enabled"
+
+    private val _unreadCount = MutableStateFlow(0)
+    val unreadCountFlow: StateFlow<Int> = _unreadCount.asStateFlow()
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -83,11 +89,14 @@ object NotificationRepository {
     @Synchronized
     fun clearAll(context: Context) {
         getPrefs(context).edit().remove(KEY_NOTIFICATIONS).apply()
+        _unreadCount.value = 0
     }
 
     @Synchronized
     fun getUnreadCount(context: Context): Int {
-        return getNotifications(context).count { !it.isRead }
+        val count = getNotifications(context).count { !it.isRead }
+        _unreadCount.value = count
+        return count
     }
 
     private fun saveList(context: Context, list: List<InAppNotificationModel>) {
@@ -106,6 +115,7 @@ object NotificationRepository {
                 jsonArray.put(obj)
             }
             getPrefs(context).edit().putString(KEY_NOTIFICATIONS, jsonArray.toString()).apply()
+            _unreadCount.value = list.count { !it.isRead }
         } catch (e: Exception) {
             e.printStackTrace()
         }

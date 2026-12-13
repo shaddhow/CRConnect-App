@@ -198,9 +198,17 @@ fun ProfileTab(
     var newCourseFacultyInput by remember { mutableStateOf("") }
 
     val context = LocalContext.current
-    val coursePrefs = remember(context) { context.getSharedPreferences("academic_courses_prefs", android.content.Context.MODE_PRIVATE) }
+    val coursePrefs = remember(context) { context.getSharedPreferences(MANUAL_COURSES_PREFS, android.content.Context.MODE_PRIVATE) }
     var manualCoursesList by remember {
-        mutableStateOf(coursePrefs.getStringSet("manual_courses_list", emptySet())?.toList() ?: emptyList())
+        val primary = coursePrefs.getStringSet(KEY_MANUAL_COURSES, emptySet()) ?: emptySet()
+        val legacyPrefs = context.getSharedPreferences("academic_courses_prefs", android.content.Context.MODE_PRIVATE)
+        val legacy = legacyPrefs.getStringSet(KEY_MANUAL_COURSES, emptySet()) ?: emptySet()
+        val merged = (primary + legacy).toList()
+        if (legacy.isNotEmpty()) {
+            coursePrefs.edit().putStringSet(KEY_MANUAL_COURSES, merged.toSet()).apply()
+            legacyPrefs.edit().remove(KEY_MANUAL_COURSES).apply()
+        }
+        mutableStateOf(merged)
     }
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
@@ -1635,11 +1643,8 @@ fun ProfileTab(
                         }
 
                         // 4. Academic Profile & Assignment Card
-                        val rawAdvName = profile.advisorName.trim()
-                        val rawAdvEmail = profile.advisorEmail.trim()
-                        val hasAdvCustom = rawAdvName.isNotBlank() && rawAdvName != "--"
-                        val advNameDisplay = if (hasAdvCustom) rawAdvName else "Nasrin Akter (NAA)"
-                        val advEmailDisplay = if (rawAdvEmail.isNotBlank() && rawAdvEmail != "--") rawAdvEmail else "nasrinshipa@bubt.edu.bd"
+                        val advNameDisplay = resolveDisplayAdvisorName(profile.advisorName)
+                        val advEmailDisplay = resolveDisplayAdvisorEmail(profile.advisorEmail)
 
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -1976,12 +1981,8 @@ fun ProfileTab(
             }
 
             val clipboardManager = LocalClipboardManager.current
-            val rawAdvEmail = profile.advisorEmail.trim()
-            val rawAdvName = profile.advisorName.trim()
-            val hasCustomAdvEmail = rawAdvEmail.isNotBlank() && rawAdvEmail != "--"
-            val hasCustomAdvName = rawAdvName.isNotBlank() && rawAdvName != "--"
-            val advisorEmail = if (hasCustomAdvEmail) rawAdvEmail else "nasrinshipa@bubt.edu.bd"
-            val advisorDisplayName = if (hasCustomAdvName) rawAdvName else "Nasrin Akter (NAA)"
+            val advisorEmail = resolveDisplayAdvisorEmail(profile.advisorEmail)
+            val advisorDisplayName = resolveDisplayAdvisorName(profile.advisorName)
 
             // Top App Bar
             Row(
@@ -2106,7 +2107,7 @@ fun ProfileTab(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
                                         .then(
-                                            if (profile.advisorName.contains("Nasrin Akter", ignoreCase = true) || profile.advisorName.isBlank() || profile.advisorName == "--") {
+                                            if (profile.advisorName.contains("Nasrin Akter", ignoreCase = true)) {
                                                 Modifier.clickable {
                                                     try {
                                                         val intent = Intent(
@@ -2151,7 +2152,7 @@ fun ProfileTab(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary
                                         )
-                                        if (profile.advisorName.contains("Nasrin Akter", ignoreCase = true) || profile.advisorName.isBlank() || profile.advisorName == "--") {
+                                        if (profile.advisorName.contains("Nasrin Akter", ignoreCase = true)) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                                 contentDescription = "View Profile",
@@ -3340,7 +3341,7 @@ fun ProfileTab(
 
             // Bento Tile 4: Academic Advisor
             val hasAdvisor = profile.advisorName.isNotBlank() && profile.advisorName.trim() != "--"
-            val advisorBentoDisplay = if (hasAdvisor) profile.advisorName.trim() else "Nasrin Akter"
+            val advisorBentoDisplay = resolveDisplayAdvisorName(profile.advisorName)
             BentoTileItem(
                 modifier = Modifier.weight(1f),
                 icon = Icons.Default.SupervisorAccount,
@@ -3348,7 +3349,7 @@ fun ProfileTab(
                 iconBg = if (isDark) Color(0x260066FF) else Color(0x180066FF),
                 title = "ADVISOR",
                 value = advisorBentoDisplay,
-                badge = if (hasAdvisor) "Assigned" else "Faculty",
+                badge = if (hasAdvisor) "Assigned" else "Tap to set",
                 isDark = isDark,
                 onClick = { showAdvisorPage = true }
             )

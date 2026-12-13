@@ -214,6 +214,19 @@ fun computeUniqueCoursesCount(classMap: Map<Int, List<ClassModel>>): Int {
         .size
 }
 
+const val MANUAL_COURSES_PREFS = "manual_courses_prefs"
+const val KEY_MANUAL_COURSES = "manual_courses_list"
+
+fun resolveDisplayAdvisorName(raw: String): String {
+    val clean = raw.trim()
+    return if (clean.isNotBlank() && clean != "--") clean else "Not Set"
+}
+
+fun resolveDisplayAdvisorEmail(raw: String): String {
+    val clean = raw.trim()
+    return if (clean.isNotBlank() && clean != "--") clean else "Not Set"
+}
+
 data class UserProfileModel(
     val name: String = "Student",
     val email: String = "student@gmail.com",
@@ -226,8 +239,8 @@ data class UserProfileModel(
     val initials: String = "ST",
     val profileImageUrl: String = "",
     val isCr: Boolean = false,
-    val advisorName: String = "Nasrin Akter",
-    val advisorEmail: String = "nasrinshipa@bubt.edu.bd",
+    val advisorName: String = "--",
+    val advisorEmail: String = "--",
     val currentTerm: String = "--"
 )
 

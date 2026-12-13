@@ -289,6 +289,7 @@ fun TopHeader(
     unreadNotificationCount: Int = 0,
     onMenuClick: () -> Unit,
     onAvatarClick: () -> Unit,
+    onNotificationsClick: () -> Unit = {},
     onSignOutClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -352,18 +353,6 @@ fun TopHeader(
                             .height(2.2.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.onSurface)
-                    )
-                }
-
-                if (unreadNotificationCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = (-7).dp, y = 7.dp)
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFEF4444))
-                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
                     )
                 }
             }
@@ -492,30 +481,57 @@ fun TopHeader(
             }
         }
 
-        if (!isProfileTab) {
-            Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
-            // 4. Secure Chip
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (isDark) Color(0xFF0D3B24) else Color(0xFFDCFCE7))
-                    .border(
-                        1.dp,
-                        if (isDark) Color(0xFF15803D).copy(alpha = 0.5f) else Color(0xFFBBF7D0),
-                        CircleShape
-                    )
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Secure",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFF4ADE80) else Color(0xFF166534)
-                )
+        // 4. Direct Notification Bell Button (1-tap access across all tabs)
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            shadowElevation = 0.dp,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                HapticUtils.lightClick(view)
+                onNotificationsClick()
             }
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Default.Notifications,
+                    contentDescription = "Notifications",
+                    tint = if (unreadNotificationCount > 0) {
+                        if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    modifier = Modifier.size(21.dp)
+                )
+                if (unreadNotificationCount > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = (-6).dp, y = 6.dp)
+                            .size(if (unreadNotificationCount > 9) 17.dp else 15.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
 
+        if (!isProfileTab) {
             Spacer(modifier = Modifier.width(8.dp))
 
             // 5. Power / Sign Out Button: 44dp x 44dp, 24dp ic_power icon
@@ -744,7 +760,7 @@ fun GlassySmoothSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     checkedTrackColor: Color = Color(0xFF0066FF),
-    uncheckedTrackColor: Color = if (isSystemInDarkTheme()) Color(0xFF24334B) else Color(0xFFCBD5E1),
+    uncheckedTrackColor: Color = if (LocalIsDarkTheme.current) Color(0xFF24334B) else Color(0xFFCBD5E1),
     thumbColor: Color = Color.White
 ) {
     val haptic = LocalHapticFeedback.current

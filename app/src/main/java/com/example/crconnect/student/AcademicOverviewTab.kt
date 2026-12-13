@@ -71,20 +71,25 @@ fun AcademicOverviewTab(
     var cgpaInput by remember(profile.cgpa) { mutableStateOf(profile.cgpa.ifBlank { "3.30" }) }
     var intakeInput by remember(profile.intake) { mutableStateOf(profile.intake.ifBlank { "55" }) }
     var sectionInput by remember(profile.section) { mutableStateOf(profile.section.ifBlank { "6" }) }
-    var advisorNameInput by remember(profile.advisorName) { mutableStateOf(if (profile.advisorName.isNotBlank() && profile.advisorName != "--") profile.advisorName else "Nasrin Akter (NAA)") }
-    var advisorEmailInput by remember(profile.advisorEmail) { mutableStateOf(if (profile.advisorEmail.isNotBlank() && profile.advisorEmail != "--") profile.advisorEmail else "nasrinshipa@bubt.edu.bd") }
+    var advisorNameInput by remember(profile.advisorName) { mutableStateOf(if (profile.advisorName.isNotBlank() && profile.advisorName != "--") profile.advisorName else "") }
+    var advisorEmailInput by remember(profile.advisorEmail) { mutableStateOf(if (profile.advisorEmail.isNotBlank() && profile.advisorEmail != "--") profile.advisorEmail else "") }
     var customTermInput by remember(profile.currentTerm) { mutableStateOf(profile.currentTerm.ifBlank { "Fall '26" }) }
 
-    val rawAdvName = profile.advisorName.trim()
-    val rawAdvEmail = profile.advisorEmail.trim()
-    val hasAdvCustom = rawAdvName.isNotBlank() && rawAdvName != "--"
-    val advNameDisplay = if (hasAdvCustom) rawAdvName else "Nasrin Akter (NAA)"
-    val advEmailDisplay = if (rawAdvEmail.isNotBlank() && rawAdvEmail != "--") rawAdvEmail else "nasrinshipa@bubt.edu.bd"
+    val advNameDisplay = resolveDisplayAdvisorName(profile.advisorName)
+    val advEmailDisplay = resolveDisplayAdvisorEmail(profile.advisorEmail)
 
-    // Manual Courses persistence
-    val coursePrefs = remember { context.getSharedPreferences("manual_courses_prefs", Context.MODE_PRIVATE) }
+    // Manual Courses persistence (unified across Academics & Profile)
+    val coursePrefs = remember { context.getSharedPreferences(MANUAL_COURSES_PREFS, Context.MODE_PRIVATE) }
     var manualCoursesList by remember {
-        mutableStateOf(coursePrefs.getStringSet("manual_courses_list", emptySet())?.toList() ?: emptyList())
+        val primary = coursePrefs.getStringSet(KEY_MANUAL_COURSES, emptySet()) ?: emptySet()
+        val legacyPrefs = context.getSharedPreferences("academic_courses_prefs", Context.MODE_PRIVATE)
+        val legacy = legacyPrefs.getStringSet(KEY_MANUAL_COURSES, emptySet()) ?: emptySet()
+        val merged = (primary + legacy).toList()
+        if (legacy.isNotEmpty()) {
+            coursePrefs.edit().putStringSet(KEY_MANUAL_COURSES, merged.toSet()).apply()
+            legacyPrefs.edit().remove(KEY_MANUAL_COURSES).apply()
+        }
+        mutableStateOf(merged)
     }
 
     // Dynamic Attendance Calculation from classMap up to current day & time

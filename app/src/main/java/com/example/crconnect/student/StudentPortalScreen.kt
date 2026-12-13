@@ -134,11 +134,11 @@ fun StudentPortalScreen(
     var isNotificationCenterOpen by remember { mutableStateOf(false) }
     var isNotificationSettingsOpen by remember { mutableStateOf(false) }
     var isElectionSubPageOpen by remember { mutableStateOf(false) }
-    var unreadNotificationCount by remember { mutableIntStateOf(0) }
+    val unreadNotificationCount by NotificationRepository.unreadCountFlow.collectAsState()
 
     LaunchedEffect(Unit) {
         RoutineNotificationHelper.initNotificationChannels(context)
-        unreadNotificationCount = NotificationRepository.getUnreadCount(context)
+        NotificationRepository.getUnreadCount(context)
     }
 
     LaunchedEffect(uiState.classMap) {
@@ -253,6 +253,9 @@ fun StudentPortalScreen(
                         onAvatarClick = {
                             isNavVisible = true
                             viewModel.selectTab(3) // Profile Tab
+                        },
+                        onNotificationsClick = {
+                            isNotificationCenterOpen = true
                         },
                         onSignOutClick = onSignOut
                     )
@@ -378,13 +381,11 @@ fun StudentPortalScreen(
                         NotificationCenterDialog(
                             onDismiss = {
                                 isNotificationCenterOpen = false
-                                unreadNotificationCount = NotificationRepository.getUnreadCount(context)
                             },
                             onNavigateToRoutine = { viewModel.selectTab(0) },
                             onNavigateToAcademics = { viewModel.selectTab(1) },
                             onOpenSettings = {
                                 isNotificationCenterOpen = false
-                                unreadNotificationCount = NotificationRepository.getUnreadCount(context)
                                 isNotificationSettingsOpen = true
                             }
                         )
