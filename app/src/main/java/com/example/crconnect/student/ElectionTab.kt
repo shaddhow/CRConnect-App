@@ -55,6 +55,15 @@ import androidx.compose.ui.unit.sp
 import com.example.crconnect.R
 import kotlinx.coroutines.launch
 
+private val CHART_COLORS = listOf(
+    Color(0xFF3B82F6),
+    Color(0xFFA855F7),
+    Color(0xFF22C55E),
+    Color(0xFFF59E0B),
+    Color(0xFFEC4899),
+    Color(0xFF6366F1)
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ElectionTab(

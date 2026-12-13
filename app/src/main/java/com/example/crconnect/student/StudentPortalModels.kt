@@ -185,6 +185,60 @@ fun getClassRemainingMinutes(timeSlot: String): Int {
     return (eMins - currentMins).coerceAtLeast(0)
 }
 
+data class AttendanceTargetAdvice(
+    val isSafe: Boolean,
+    val safeToMissCount: Int,
+    val mustAttendCount: Int,
+    val summaryText: String
+)
+
+fun calculateAttendanceTargetAdvice(
+    attended: Int,
+    total: Int,
+    targetPercent: Int = 75
+): AttendanceTargetAdvice {
+    if (total <= 0 || attended < 0) {
+        return AttendanceTargetAdvice(
+            isSafe = true,
+            safeToMissCount = 0,
+            mustAttendCount = 0,
+            summaryText = "Awaiting first class"
+        )
+    }
+    val safeAttended = attended.coerceIn(0, total)
+    val target = targetPercent.coerceIn(1, 99)
+
+    return if (safeAttended * 100 >= total * target) {
+        val safeToMiss = ((safeAttended * 100) / target - total).coerceAtLeast(0)
+        val text = when (safeToMiss) {
+            0 -> "On track · Attend next to stay ≥$target%"
+            1 -> "Safe to miss 1 class"
+            else -> "Safe to miss $safeToMiss classes"
+        }
+        AttendanceTargetAdvice(
+            isSafe = true,
+            safeToMissCount = safeToMiss,
+            mustAttendCount = 0,
+            summaryText = text
+        )
+    } else {
+        val numerator = total * target - safeAttended * 100
+        val denom = 100 - target
+        val mustAttend = ((numerator + denom - 1) / denom).coerceAtLeast(1)
+        val text = if (mustAttend == 1) {
+            "Attend next 1 class for $target%"
+        } else {
+            "Attend next $mustAttend classes for $target%"
+        }
+        AttendanceTargetAdvice(
+            isSafe = false,
+            safeToMissCount = 0,
+            mustAttendCount = mustAttend,
+            summaryText = text
+        )
+    }
+}
+
 fun getEffectiveAttendanceState(dayIndex: Int, classModel: ClassModel): String? {
     if (classModel.attendanceState == "attended") {
         return "attended"

@@ -247,25 +247,23 @@ fun AttendanceTab(
                                                 }
                                             )
                                     )
+                                    val targetAdvice = calculateAttendanceTargetAdvice(
+                                        attended = attendedClasses.size,
+                                        total = evaluatedClasses.size
+                                    )
                                     Text(
                                         text = if (evaluatedClasses.isEmpty()) {
                                             "New Week Cycle"
-                                        } else if (dynamicAttendancePct >= 80) {
-                                            "Excellent · On Track"
-                                        } else if (dynamicAttendancePct >= 60) {
-                                            "Good · Passing"
                                         } else {
-                                            "Needs Attention"
+                                            targetAdvice.summaryText
                                         },
                                         fontFamily = PlusJakartaSansFontFamily,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (evaluatedClasses.isEmpty()) {
                                             MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else if (dynamicAttendancePct >= 80) {
+                                        } else if (targetAdvice.isSafe) {
                                             if (isDark) Color(0xFF4ADE80) else Color(0xFF10B981)
-                                        } else if (dynamicAttendancePct >= 60) {
-                                            if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
                                         } else {
                                             if (isDark) Color(0xFFF87171) else Color(0xFFEF4444)
                                         }

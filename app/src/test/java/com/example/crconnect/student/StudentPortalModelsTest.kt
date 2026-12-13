@@ -102,4 +102,40 @@ class StudentPortalModelsTest {
         assertEquals(6, getDayOffsetFromSunday(0)) // Saturday
         assertEquals(9, getDayOffsetFromSunday(9)) // Fallback
     }
+
+    @Test
+    fun calculateAttendanceTargetAdvice_handlesSafeBoundaryAndRecovery() {
+        val empty = calculateAttendanceTargetAdvice(attended = 0, total = 0)
+        assertEquals(true, empty.isSafe)
+        assertEquals("Awaiting first class", empty.summaryText)
+
+        val exact75 = calculateAttendanceTargetAdvice(attended = 3, total = 4)
+        assertEquals(true, exact75.isSafe)
+        assertEquals(0, exact75.safeToMissCount)
+        assertEquals("On track · Attend next to stay ≥75%", exact75.summaryText)
+
+        val safeOne = calculateAttendanceTargetAdvice(attended = 4, total = 4)
+        assertEquals(true, safeOne.isSafe)
+        assertEquals(1, safeOne.safeToMissCount)
+        assertEquals("Safe to miss 1 class", safeOne.summaryText)
+
+        val safeTwo = calculateAttendanceTargetAdvice(attended = 6, total = 6)
+        assertEquals(true, safeTwo.isSafe)
+        assertEquals(2, safeTwo.safeToMissCount)
+        assertEquals("Safe to miss 2 classes", safeTwo.summaryText)
+
+        val needOne = calculateAttendanceTargetAdvice(attended = 2, total = 3)
+        assertEquals(false, needOne.isSafe)
+        assertEquals(1, needOne.mustAttendCount)
+        assertEquals("Attend next 1 class for 75%", needOne.summaryText)
+
+        val needFour = calculateAttendanceTargetAdvice(attended = 2, total = 4)
+        assertEquals(false, needFour.isSafe)
+        assertEquals(4, needFour.mustAttendCount)
+        assertEquals("Attend next 4 classes for 75%", needFour.summaryText)
+
+        val negativeInput = calculateAttendanceTargetAdvice(attended = -1, total = 5)
+        assertEquals(true, negativeInput.isSafe)
+        assertEquals("Awaiting first class", negativeInput.summaryText)
+    }
 }

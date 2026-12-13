@@ -350,7 +350,11 @@ fun AcademicOverviewTab(
                         )
                     }
 
-                    // Clean 2-Item Bottom Strip
+                    // Clean 2-Item Bottom Strip (Enrolled Courses + 75% Target Calculator)
+                    val targetAdvice = calculateAttendanceTargetAdvice(
+                        attended = attendedClasses.size,
+                        total = evaluatedClasses.size
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -361,18 +365,20 @@ fun AcademicOverviewTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${enrolledCourseList.size} Enrolled Courses",
+                            text = "${enrolledCourseList.size} Courses",
                             fontFamily = PlusJakartaSansFontFamily,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = Color.White.copy(alpha = 0.92f)
                         )
                         Text(
-                            text = "Sunday Cycle Reset",
+                            text = targetAdvice.summaryText,
                             fontFamily = PlusJakartaSansFontFamily,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.8f)
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isNewWeek || targetAdvice.isSafe) Color(0xFFBBF7D0) else Color(0xFFFECACA),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
