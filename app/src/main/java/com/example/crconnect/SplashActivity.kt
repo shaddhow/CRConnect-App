@@ -54,7 +54,7 @@ class SplashActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        SessionManager.applyThemeMode(SessionManager(this).themeMode)
         super.onCreate(savedInstanceState)
 
         supportActionBar?.hide()

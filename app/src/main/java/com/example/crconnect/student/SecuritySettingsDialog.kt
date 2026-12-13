@@ -137,7 +137,7 @@ fun SecuritySettingsDialog(
                                 border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.3f))
                             ) {
                                 Text(
-                                    text = "100% Protected",
+                                    text = "Verified",
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -150,7 +150,7 @@ fun SecuritySettingsDialog(
                         }
 
                         Text(
-                            text = "Protected by Firebase Auth & BUBT Vault",
+                            text = "Biometrics & password recovery",
                             fontFamily = PlusJakartaSansFontFamily,
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

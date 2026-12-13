@@ -19,10 +19,13 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
@@ -534,556 +537,433 @@ fun RoutineTab(
             }
         }
 
-        // 3. "UP NEXT" HERO CARD
+        // 3. "UP NEXT" SPLIT BENTO HERO (Vibrant Course Card Left + Glass Room/Countdown Tile Right)
         upNextInfo?.let { info ->
             val hasTwoPages = info.isTodayCompleted && info.nextClassModel != null
-            val heroGradients = if (info.isTodayCompleted) {
-                if (isDark) listOf(Color(0xFF1E1035), Color(0xFF311042), Color(0xFF4C1D95))
-                else listOf(Color(0xFF4F46E5), Color(0xFF6366F1), Color(0xFF818CF8))
-            } else if (info.classModel == null) {
-                if (isDark) listOf(Color(0xFF0F172A), Color(0xFF1E1B4B), Color(0xFF312E81))
-                else listOf(Color(0xFF4338CA), Color(0xFF6366F1), Color(0xFF818CF8))
-            } else if (info.isHappeningNow) {
-                if (isDark) CardColorVariant.GREEN.heroGradientsDark else CardColorVariant.GREEN.heroGradientsLight
-            } else {
-                if (isDark) CardColorVariant.BLUE.heroGradientsDark else CardColorVariant.BLUE.heroGradientsLight
+            val isInspectionHero = LocalInspectionMode.current
+            val activeHeroClass = info.classModel ?: info.nextClassModel
+            val heroSavedColor = activeHeroClass?.let { cls ->
+                cls.colorIndex ?: remember(cls.id, cls.courseName, isInspectionHero) {
+                    if (isInspectionHero) null else RoutineRepository(context).getClassAccentColor(cls.id, cls.courseName)
+                }
             }
-            val heroAccent = if (info.isTodayCompleted) Color(0xFF6366F1)
-            else if (info.classModel == null) Color(0xFF818CF8)
-            else if (info.isHappeningNow) CardColorVariant.GREEN.heroAccentColor
-            else CardColorVariant.BLUE.heroAccentColor
+            val heroVariant = when {
+                info.isHappeningNow -> CardColorVariant.GREEN
+                heroSavedColor != null -> CardColorVariant.forPaletteIndex(heroSavedColor)
+                activeHeroClass != null -> CardColorVariant.forCourse(activeHeroClass.courseName, isLive = false)
+                else -> CardColorVariant.PURPLE
+            }
 
-            // Dynamic "Live" Floating Glass Bubbles Animation
-            val infiniteTransition = rememberInfiniteTransition(label = "heroLiveBubbles")
-
-            // Motion 1: Primary right bubble drift
-            val floatY1 by infiniteTransition.animateFloat(
-                initialValue = -8f,
-                targetValue = 10f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "floatY1"
+            val rawGradients = if (isDark) heroVariant.heroGradientsDark else heroVariant.heroGradientsLight
+            val gradStart by animateColorAsState(
+                targetValue = rawGradients.first(),
+                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                label = "bentoHeroGradStart"
             )
-            val floatScale1 by infiniteTransition.animateFloat(
-                initialValue = 0.96f,
-                targetValue = 1.05f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "floatScale1"
+            val gradMid by animateColorAsState(
+                targetValue = rawGradients.getOrElse(1) { rawGradients.first() },
+                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                label = "bentoHeroGradMid"
             )
-
-            // Motion 2: Bottom floating bubble drift
-            val floatY2 by infiniteTransition.animateFloat(
-                initialValue = 8f,
-                targetValue = -9f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 3900, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "floatY2"
+            val gradEnd by animateColorAsState(
+                targetValue = rawGradients.last(),
+                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                label = "bentoHeroGradEnd"
+            )
+            val accentColor by animateColorAsState(
+                targetValue = heroVariant.dotColor,
+                animationSpec = tween(420, easing = FastOutSlowInEasing),
+                label = "bentoHeroAccent"
             )
 
-            // Motion 3: Top-left small bubble drift
-            val floatY3 by infiniteTransition.animateFloat(
-                initialValue = -6f,
-                targetValue = 7f,
+            // Pulsing live beacon for status dot
+            val beaconTransition = rememberInfiniteTransition(label = "bentoHeroBeacon")
+            val beaconScale by beaconTransition.animateFloat(
+                initialValue = 1.0f,
+                targetValue = 2.1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
+                    animation = tween(1500, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Restart
                 ),
-                label = "floatY3"
+                label = "bentoBeaconScale"
             )
-            val floatX3 by infiniteTransition.animateFloat(
-                initialValue = -5f,
-                targetValue = 6f,
+            val beaconAlpha by beaconTransition.animateFloat(
+                initialValue = 0.7f,
+                targetValue = 0.0f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 3400, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
+                    animation = tween(1500, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Restart
                 ),
-                label = "floatX3"
+                label = "bentoBeaconAlpha"
             )
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = 10.dp,
-                        shape = RoundedCornerShape(26.dp),
-                        ambientColor = if (isDark) Color(0x66000000) else heroAccent.copy(alpha = 0.4f),
-                        spotColor = if (isDark) Color(0x66000000) else heroAccent.copy(alpha = 0.4f)
-                    ),
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+            val rightTileBg = if (isDark) {
+                Brush.verticalGradient(listOf(Color(0xF218243D), Color(0xF70E1629)))
+            } else {
+                Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF8FAFC)))
+            }
+            val rightTileBorder = if (isDark) {
+                Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.42f), Color(0x1F334155)))
+            } else {
+                Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.35f), Color(0xFFE2E8F0)))
+            }
+            val rightTitleColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
+            val rightDividerColor = if (isDark) Color(0x1AFFFFFF) else Color(0x120F172A)
+
+            @Composable
+            fun SplitBentoHeroContent(
+                statusLabel: String,
+                statusPill: String,
+                isLive: Boolean,
+                courseRaw: String?,
+                fallbackTitle: String,
+                timeLine: String,
+                badgeTitle: String,
+                badgeValue: String,
+                liveProgress: Float?
             ) {
-                Box(
+                val parsedCourseCode = courseRaw?.substringBefore("(")?.trim()?.ifBlank { courseRaw }
+                val parsedFaculty = courseRaw
+                    ?.takeIf { it.contains("(") && it.contains(")") }
+                    ?.substringAfter("(")
+                    ?.substringBefore(")")
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.equals("TBA", ignoreCase = true) }
+                val compactCountdown = statusPill
+                    .replace("Starts in ", "in ", ignoreCase = true)
+                    .replace("Ends in ", "", ignoreCase = true)
+                    .trim()
+
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 185.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .background(
-                            brush = Brush.linearGradient(colors = heroGradients)
-                        )
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Layered Background: Clearly Visible "Live" Floating Glass Bubbles
+                    // LEFT BENTO (63%): Vibrant Course-Colored Card
                     Box(
                         modifier = Modifier
-                            .matchParentSize()
-                            .clip(RoundedCornerShape(26.dp))
+                            .weight(1.65f)
+                            .fillMaxHeight()
+                            .shadow(
+                                elevation = if (isDark) 12.dp else 8.dp,
+                                shape = RoundedCornerShape(22.dp),
+                                ambientColor = accentColor.copy(alpha = 0.35f),
+                                spotColor = accentColor.copy(alpha = 0.35f)
+                            )
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Brush.linearGradient(listOf(gradStart, gradMid, gradEnd)))
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))
+                                ),
+                                shape = RoundedCornerShape(22.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
-                        // 1. Primary Big Glass Bubble (Right / Behind Room 2808 Badge)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 55.dp, y = (-25).dp)
-                                .graphicsLayer {
-                                    translationY = floatY1
-                                    scaleX = floatScale1
-                                    scaleY = floatScale1
-                                }
-                                .size(210.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f))
-                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                        )
-
-                        // 2. Secondary Floating Glass Bubble (Bottom-Center / Left Depth)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .offset(x = 35.dp, y = 35.dp)
-                                .graphicsLayer {
-                                    translationY = floatY2
-                                }
-                                .size(130.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
-                        )
-
-                        // 3. Mini Floating Bubble (Top-Left above category label)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .offset(x = (-10).dp, y = (-12).dp)
-                                .graphicsLayer {
-                                    translationX = floatX3
-                                    translationY = floatY3
-                                }
-                                .size(80.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                        )
-
-                        // 4. Accent Floating Bubble (Mid-Bottom Right Edge)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .offset(x = 15.dp, y = 20.dp)
-                                .graphicsLayer {
-                                    translationY = -floatY1 * 0.7f
-                                    translationX = floatX3 * 0.6f
-                                }
-                                .size(85.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (info.isHappeningNow) Color(0xFF4ADE80).copy(alpha = 0.22f)
-                                    else Color.White.copy(alpha = 0.11f)
-                                )
-                                .border(
-                                    1.dp,
-                                    if (info.isHappeningNow) Color(0xFF4ADE80).copy(alpha = 0.35f)
-                                    else Color.White.copy(alpha = 0.20f),
-                                    CircleShape
-                                )
-                        )
-                    }
-
-                    if (hasTwoPages) {
-                        val pagerState = rememberPagerState(pageCount = { 2 })
-                        val coroutineScope = rememberCoroutineScope()
-
-                        LaunchedEffect(pagerState, uiState.selectedDayIndex, uiState.classMap) {
-                            delay(3500L)
-                            if (pagerState.currentPage == 0) {
-                                pagerState.animateScrollToPage(1)
-                            }
-                        }
-
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
-                            HorizontalPager(
-                                state = pagerState,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { page ->
-                                if (page == 0) {
-                                    // PAGE 0: TODAY'S SCHEDULE COMPLETED
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(185.dp)
-                                            .padding(horizontal = 24.dp, vertical = 24.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        // Card Top Row
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = info.statusLabel,
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = Color.White.copy(alpha = 0.8f),
-                                                letterSpacing = 1.2.sp
-                                            )
-
-                                            // Status pill
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(20.dp))
-                                                    .background(Color.White.copy(alpha = 0.18f))
-                                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
-                                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                                            ) {
-                                                Text(
-                                                    text = info.statusPill,
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White.copy(alpha = 0.95f)
-                                                )
-                                            }
-                                        }
-
-                                        // Card Body Row
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Bottom
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = info.displayTitle ?: "All classes completed for today!",
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 20.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = Color.White,
-                                                    lineHeight = 26.sp
-                                                )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = info.displayTime ?: "${info.completedCount} classes done",
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.8f)
-                                                )
-                                            }
-
-                                            Spacer(modifier = Modifier.width(12.dp))
-
-                                            // Status Badge: STATUS / DONE
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(18.dp))
-                                                    .background(Color.White)
-                                                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Text(
-                                                        text = info.roomBadgeTitle,
-                                                        fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = heroAccent,
-                                                        letterSpacing = 1.sp
-                                                    )
-                                                    Spacer(modifier = Modifier.height(2.dp))
-                                                    Text(
-                                                        text = info.roomBadgeValue,
-                                                        fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 22.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = Color(0xFF1A2540)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    // PAGE 1: UP NEXT CLASS DETAILS
-                                    val targetClass = info.nextClassModel
-                                    val cardStatusLabel = info.nextStatusLabel
-                                    val cardStatusPill = info.nextStatusPill
-
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(185.dp)
-                                            .padding(horizontal = 24.dp, vertical = 24.dp),
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        // Card Top Row
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = cardStatusLabel,
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = Color.White.copy(alpha = 0.8f),
-                                                letterSpacing = 1.2.sp
-                                            )
-
-                                            val durationText = targetClass?.timeSlot?.let { parseClassDuration(it) }?.takeIf { it.isNotBlank() }
-                                            val pillText = if (durationText != null && !cardStatusPill.contains(durationText)) {
-                                                "$durationText · $cardStatusPill"
-                                            } else {
-                                                cardStatusPill
-                                            }
-
-                                            // Status pill
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(20.dp))
-                                                    .background(Color.White.copy(alpha = 0.18f))
-                                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
-                                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                                            ) {
-                                                Text(
-                                                    text = pillText,
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = Color.White.copy(alpha = 0.95f)
-                                                )
-                                            }
-                                        }
-
-                                        // Card Body Row
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.Bottom
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = targetClass?.courseName ?: "",
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 28.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = Color.White,
-                                                    lineHeight = 32.sp
-                                                )
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = targetClass?.timeSlot ?: "",
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 14.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    color = Color.White.copy(alpha = 0.8f)
-                                                )
-                                            }
-
-                                            Spacer(modifier = Modifier.width(12.dp))
-
-                                            // Room Badge
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(18.dp))
-                                                    .background(Color.White)
-                                                    .padding(horizontal = 16.dp, vertical = 9.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                    Text(
-                                                        text = "ROOM",
-                                                        fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = heroAccent,
-                                                        letterSpacing = 1.sp
-                                                    )
-                                                    Spacer(modifier = Modifier.height(2.dp))
-                                                    Text(
-                                                        text = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else "TBA",
-                                                        fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 22.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = Color(0xFF1A2540)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // PAGE INDICATOR DOTS
+                            // Top status row with live pulse dot
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                repeat(2) { pageIndex ->
-                                    val isSelected = pagerState.currentPage == pageIndex
-                                    Box(
-                                        modifier = Modifier
-                                            .size(if (isSelected) 8.dp else 7.dp)
-                                            .clip(CircleShape)
-                                            .background(
-                                                if (isSelected) Color.White else Color.White.copy(alpha = 0.35f)
-                                            )
-                                            .clickable {
-                                                coroutineScope.launch {
-                                                    pagerState.animateScrollToPage(pageIndex)
-                                                }
-                                            }
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        // SINGLE PAGE HERO CARD (LIVE class / Upcoming class / Viewing another day)
-                        val targetClass = info.classModel
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 30.dp),
-                            verticalArrangement = Arrangement.spacedBy(22.dp)
-                        ) {
-                            // Card Top Row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    // Glowing green dot (only for LIVE class)
-                                    if (info.isHappeningNow) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .shadow(4.dp, CircleShape, ambientColor = Color(0xFF22C55E), spotColor = Color(0xFF22C55E))
-                                                .clip(CircleShape)
-                                                .background(Color(0xFF22C55E))
-                                        )
-                                    }
-
-                                    Text(
-                                        text = info.statusLabel,
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White.copy(alpha = 0.8f),
-                                        letterSpacing = 1.2.sp
-                                    )
-                                }
-
-                                val durationText = targetClass?.timeSlot?.let { parseClassDuration(it) }?.takeIf { it.isNotBlank() }
-                                val pillText = if (durationText != null && !info.isHappeningNow && !info.isTodayCompleted && !info.statusPill.contains(durationText)) {
-                                    "$durationText · ${info.statusPill}"
-                                } else {
-                                    info.statusPill
-                                }
-
-                                // Status pill aligned to top right
                                 Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(20.dp))
-                                        .background(Color.White.copy(alpha = 0.18f))
-                                        .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
-                                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                                ) {
-                                    Text(
-                                        text = pillText,
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White.copy(alpha = 0.95f)
-                                    )
-                                }
-                            }
-
-                            // Card Body Row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Bottom
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = targetClass?.courseName ?: info.displayTitle ?: "",
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = if (targetClass != null) 28.sp else 20.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        lineHeight = if (targetClass != null) 32.sp else 26.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = targetClass?.timeSlot ?: info.displayTime ?: "",
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = Color.White.copy(alpha = 0.8f)
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(12.dp))
-
-                                // Room / Status Badge
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(18.dp))
-                                        .background(Color.White)
-                                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                                    modifier = Modifier.size(11.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            text = if (targetClass != null) "ROOM" else info.roomBadgeTitle,
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = heroAccent,
-                                            letterSpacing = 1.sp
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else info.roomBadgeValue,
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 22.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = Color(0xFF1A2540)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.5.dp)
+                                            .graphicsLayer {
+                                                scaleX = beaconScale
+                                                scaleY = beaconScale
+                                                alpha = beaconAlpha
+                                            }
+                                            .clip(CircleShape)
+                                            .background(if (isLive) Color(0xFF4ADE80) else Color.White)
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.5.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isLive) Color(0xFF4ADE80) else Color.White)
+                                    )
+                                }
+                                Text(
+                                    text = statusLabel,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White.copy(alpha = 0.88f),
+                                    letterSpacing = 1.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Course Code + Faculty Pill
+                            if (parsedCourseCode != null) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Text(
+                                        text = parsedCourseCode,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 23.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        letterSpacing = (-0.4).sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (parsedFaculty != null) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(7.dp))
+                                                .background(Color.White.copy(alpha = 0.20f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(7.dp))
+                                                .padding(horizontal = 6.5.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = parsedFaculty,
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    text = fallbackTitle,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 16.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    lineHeight = 21.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Time & Live Progress
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (isLive && liveProgress != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(3.5.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.24f))
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(liveProgress.coerceIn(0.06f, 1f))
+                                                .fillMaxHeight()
+                                                .clip(CircleShape)
+                                                .background(Color.White)
                                         )
                                     }
                                 }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AccessTime,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.85f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = timeLine.ifBlank { "No classes" },
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // RIGHT BENTO (37%): Frosted Glass Room + Countdown Widget
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .shadow(
+                                elevation = if (isDark) 10.dp else 6.dp,
+                                shape = RoundedCornerShape(22.dp),
+                                ambientColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A),
+                                spotColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A)
+                            )
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(rightTileBg)
+                            .border(1.dp, rightTileBorder, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 12.dp, vertical = 14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = badgeTitle,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    letterSpacing = 1.sp,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = badgeValue,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = rightTitleColor,
+                                    letterSpacing = (-0.5).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(rightDividerColor)
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(accentColor.copy(alpha = if (isDark) 0.18f else 0.11f))
+                                    .border(1.dp, accentColor.copy(alpha = 0.30f), CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 3.5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = compactCountdown.ifBlank { "Ready" },
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
                 }
             }
-        }
 
+            if (hasTwoPages) {
+                val pagerState = rememberPagerState(pageCount = { 2 })
+                val coroutineScope = rememberCoroutineScope()
+
+                LaunchedEffect(pagerState, uiState.selectedDayIndex, uiState.classMap) {
+                    delay(3500L)
+                    if (pagerState.currentPage == 0) {
+                        pagerState.animateScrollToPage(1)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { page ->
+                        if (page == 0) {
+                            SplitBentoHeroContent(
+                                statusLabel = info.statusLabel,
+                                statusPill = info.statusPill,
+                                isLive = false,
+                                courseRaw = null,
+                                fallbackTitle = info.displayTitle ?: "All classes completed!",
+                                timeLine = info.displayTime ?: "${info.completedCount} classes done",
+                                badgeTitle = info.roomBadgeTitle,
+                                badgeValue = info.roomBadgeValue,
+                                liveProgress = null
+                            )
+                        } else {
+                            val targetClass = info.nextClassModel
+                            SplitBentoHeroContent(
+                                statusLabel = info.nextStatusLabel,
+                                statusPill = info.nextStatusPill,
+                                isLive = false,
+                                courseRaw = targetClass?.courseName,
+                                fallbackTitle = "",
+                                timeLine = targetClass?.timeSlot ?: "",
+                                badgeTitle = "ROOM",
+                                badgeValue = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else "TBA",
+                                liveProgress = null
+                            )
+                        }
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(2) { pageIndex ->
+                            val isSelected = pagerState.currentPage == pageIndex
+                            Box(
+                                modifier = Modifier
+                                    .height(5.dp)
+                                    .width(if (isSelected) 16.dp else 6.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) accentColor else Color(0xFF64748B).copy(alpha = 0.4f))
+                                    .clickable {
+                                        coroutineScope.launch {
+                                            pagerState.animateScrollToPage(pageIndex)
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
+            } else {
+                val targetClass = info.classModel
+                val liveProg = if (info.isHappeningNow && targetClass != null) {
+                    getClassLiveProgress(uiState.selectedDayIndex, targetClass.timeSlot)
+                } else null
+                SplitBentoHeroContent(
+                    statusLabel = info.statusLabel,
+                    statusPill = info.statusPill,
+                    isLive = info.isHappeningNow,
+                    courseRaw = targetClass?.courseName,
+                    fallbackTitle = info.displayTitle ?: "",
+                    timeLine = targetClass?.timeSlot ?: info.displayTime ?: "",
+                    badgeTitle = if (targetClass != null) "ROOM" else info.roomBadgeTitle,
+                    badgeValue = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else info.roomBadgeValue,
+                    liveProgress = liveProg
+                )
+            }
+        }
         // 4. CR CONTROL PANEL (Only for CR users)
         if (uiState.isCr) {
             Card(
@@ -1190,18 +1070,32 @@ fun RoutineTab(
         }
         val showTodayJump = uiState.currentWeekOffset != 0 || uiState.selectedDayIndex != todayDayIndex
 
+        val stripBgBrush = if (isDark) {
+            Brush.verticalGradient(listOf(Color(0xF018243D), Color(0xF50E1629)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF5F1F5F9)))
+        }
+        val stripBorderBrush = if (isDark) {
+            Brush.verticalGradient(listOf(Color(0x4794A3B8), Color(0x1A334155)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
+        }
+        val activeDayPillBrush = Brush.linearGradient(
+            colors = listOf(Color(0xFF2563EB), Color(0xFF0066FF))
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .shadow(
+                    elevation = if (isDark) 12.dp else 6.dp,
+                    shape = RoundedCornerShape(24.dp),
+                    ambientColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A),
+                    spotColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A)
+                )
                 .clip(RoundedCornerShape(24.dp))
-                .background(
-                    if (isDark) Color(0xAA0F172A) else Color(0xD9FFFFFF)
-                )
-                .border(
-                    1.dp,
-                    if (isDark) Color(0x1AFFFFFF) else Color(0x12000000),
-                    RoundedCornerShape(24.dp)
-                )
+                .background(stripBgBrush)
+                .border(1.dp, stripBorderBrush, RoundedCornerShape(24.dp))
                 .pointerInput(uiState.scheduleDays, uiState.selectedDayIndex) {
                     detectHorizontalDragGestures(
                         onDragStart = { dragOffsetX = 0f },
@@ -1233,10 +1127,10 @@ fun RoutineTab(
                         }
                     )
                 }
-                .padding(horizontal = 14.dp, vertical = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Minimal Airy Header Row
+                // Refined Compact Header Row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1246,7 +1140,7 @@ fun RoutineTab(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
@@ -1258,14 +1152,26 @@ fun RoutineTab(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "· $totalWeekClasses classes",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isDark) Color(0xFF64748B) else Color(0xFF64748B),
-                            maxLines = 1
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isDark) Color(0x1A60A5FA) else Color(0x120066FF))
+                                .border(
+                                    1.dp,
+                                    if (isDark) Color(0x3360A5FA) else Color(0x260066FF),
+                                    CircleShape
+                                )
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "$totalWeekClasses",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDark) Color(0xFF93C5FD) else Color(0xFF0066FF),
+                                maxLines = 1
+                            )
+                        }
                     }
 
                     Row(
@@ -1278,6 +1184,11 @@ fun RoutineTab(
                                     .height(28.dp)
                                     .clip(CircleShape)
                                     .background(if (isDark) Color(0x263B82F6) else Color(0x140066FF))
+                                    .border(
+                                        1.dp,
+                                        if (isDark) Color(0x4060A5FA) else Color(0x330066FF),
+                                        CircleShape
+                                    )
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         HapticUtils.lightClick(view)
@@ -1299,66 +1210,221 @@ fun RoutineTab(
                             }
                         }
 
-                        Box(
+                        // Unified Segmented < | > Week Switcher Capsule
+                        Row(
                             modifier = Modifier
-                                .size(28.dp)
+                                .height(28.dp)
                                 .clip(CircleShape)
-                                .background(if (isDark) Color(0x14FFFFFF) else Color(0x0A000000))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    HapticUtils.lightClick(view)
-                                    onNavigateWeek(-1)
-                                },
-                            contentAlignment = Alignment.Center
+                                .background(if (isDark) Color(0x14FFFFFF) else Color(0x0D0F172A))
+                                .border(
+                                    1.dp,
+                                    if (isDark) Color(0x24FFFFFF) else Color(0x1A0F172A),
+                                    CircleShape
+                                ),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.ChevronLeft,
-                                contentDescription = "Prev week",
-                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
-                                modifier = Modifier.size(17.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 30.dp, height = 28.dp)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        HapticUtils.lightClick(view)
+                                        onNavigateWeek(-1)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ChevronLeft,
+                                    contentDescription = "Prev week",
+                                    tint = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .width(1.dp)
+                                    .height(14.dp)
+                                    .background(if (isDark) Color(0x24FFFFFF) else Color(0x1A0F172A))
                             )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(if (isDark) Color(0x14FFFFFF) else Color(0x0A000000))
-                                .clickable {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    HapticUtils.lightClick(view)
-                                    onNavigateWeek(1)
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.ChevronRight,
-                                contentDescription = "Next week",
-                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
-                                modifier = Modifier.size(17.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 30.dp, height = 28.dp)
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        HapticUtils.lightClick(view)
+                                        onNavigateWeek(1)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = "Next week",
+                                    tint = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                // Borderless Floating 7-Day Strip
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.fillMaxWidth()
+                // Zero-Reflow 7-Day Strip with Continuous Sliding Blue Pill
+                val selectedSlotIndex = uiState.scheduleDays
+                    .indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
+                    .coerceAtLeast(0)
+
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(66.dp)
                 ) {
-                    uiState.scheduleDays.forEach { day ->
-                        DayCellItem(
-                            day = day,
-                            dayClasses = uiState.classMap[day.dayIndex] ?: emptyList(),
-                            isSelected = day.dayIndex == uiState.selectedDayIndex,
-                            isToday = uiState.currentWeekOffset == 0 && day.dayIndex == todayDayIndex,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                HapticUtils.lightClick(view)
-                                onDaySelected(day.dayIndex)
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
+                    val dayCount = uiState.scheduleDays.size.coerceAtLeast(1)
+                    val slotWidth = maxWidth / dayCount
+                    val pillOffset by animateDpAsState(
+                        targetValue = slotWidth * selectedSlotIndex,
+                        animationSpec = spring(
+                            dampingRatio = 0.85f,
+                            stiffness = 420f
+                        ),
+                        label = "weekStripSlidingPill"
+                    )
+
+                    // Sliding Glowing Active Day Pill
+                    Box(
+                        modifier = Modifier
+                            .offset(x = pillOffset)
+                            .width(slotWidth)
+                            .fillMaxHeight()
+                            .padding(horizontal = 2.dp)
+                            .shadow(
+                                elevation = 10.dp,
+                                shape = RoundedCornerShape(18.dp),
+                                ambientColor = Color(0x880066FF),
+                                spotColor = Color(0x880066FF)
+                            )
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(activeDayPillBrush)
+                            .border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.25f),
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                    )
+
+                    // 7 Equal Day Slots
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        uiState.scheduleDays.forEach { day ->
+                            val dayClasses = uiState.classMap[day.dayIndex] ?: emptyList()
+                            val isSelected = day.dayIndex == uiState.selectedDayIndex
+                            val isToday = uiState.currentWeekOffset == 0 && day.dayIndex == todayDayIndex
+                            val hasClasses = dayClasses.isNotEmpty()
+                            val dotCount = dayClasses.size.coerceAtMost(3)
+
+                            val labelColor by animateColorAsState(
+                                targetValue = when {
+                                    isSelected -> Color.White.copy(alpha = 0.85f)
+                                    isToday -> if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                                    hasClasses -> if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                                    else -> if (isDark) Color(0xFF475569) else Color(0xFF94A3B8)
+                                },
+                                animationSpec = tween(180),
+                                label = "dayLabelColor_${day.dayIndex}"
+                            )
+                            val dateColor by animateColorAsState(
+                                targetValue = when {
+                                    isSelected -> Color.White
+                                    hasClasses -> if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A)
+                                    else -> if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+                                },
+                                animationSpec = tween(180),
+                                label = "dayDateColor_${day.dayIndex}"
+                            )
+                            val cellScale by animateFloatAsState(
+                                targetValue = if (isSelected) 1.04f else 1.0f,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                                label = "dayCellScale_${day.dayIndex}"
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 2.dp)
+                                    .then(
+                                        if (isToday && !isSelected) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = if (isDark) Color(0x6660A5FA) else Color(0x550066FF),
+                                                    shape = RoundedCornerShape(18.dp)
+                                                )
+                                        } else {
+                                            Modifier.clip(RoundedCornerShape(18.dp))
+                                        }
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        if (!isSelected) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            HapticUtils.lightClick(view)
+                                            onDaySelected(day.dayIndex)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = cellScale
+                                        scaleY = cellScale
+                                    },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Text(
+                                        text = day.shortName,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = labelColor,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = day.dateNumber.toString(),
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 15.5.sp,
+                                        fontWeight = if (isSelected || hasClasses) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = dateColor,
+                                        maxLines = 1
+                                    )
+                                    // Class Density Micro-Dots (1-3 dots; empty height kept for alignment)
+                                    Row(
+                                        modifier = Modifier.height(5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        repeat(dotCount) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (isSelected) {
+                                                            Color.White.copy(alpha = 0.9f)
+                                                        } else {
+                                                            if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                                                        }
+                                                    )
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2723,6 +2789,7 @@ private fun AddClassBottomSheetContent(
     onShowToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val isInspection = LocalInspectionMode.current
     val routineRepo = remember(context, isInspection) { if (isInspection) null else RoutineRepository(context) }
     val isEditing = editingClass != null
@@ -3146,53 +3213,70 @@ private fun AddClassBottomSheetContent(
                 }
             }
 
-            // 2-Tab Mode Switch: Edit Routine (Permanent) vs Reschedule (This Week Only)
-            Row(
+            // 2-Tab Mode Switch: Zero-reflow sliding pill (Edit Details vs Move / Reschedule)
+            val modeIndex = if (isRescheduleMode) 1 else 0
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
-                    .shadow(
-                        elevation = if (isDark) 0.dp else 2.dp,
-                        shape = RoundedCornerShape(14.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.05f)
-                    )
+                    .height(44.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (isDark) Color(0xFF131B2E) else Color.White)
+                    .background(if (isDark) Color(0xFF0E1629) else Color(0xFFF1F5F9))
                     .border(
                         1.dp,
                         if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
                         RoundedCornerShape(14.dp)
                     )
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(4.dp)
             ) {
-                listOf(false to "Edit Details", true to "Move / Reschedule").forEach { (resched, label) ->
-                    val selected = isRescheduleMode == resched
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (selected) {
-                                    Brush.linearGradient(colors = currentPalette)
-                                } else {
-                                    SolidColor(Color.Transparent)
-                                }
-                            )
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { isRescheduleMode = resched },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.5.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                val halfWidth = maxWidth / 2
+                val modeOffset by animateDpAsState(
+                    targetValue = halfWidth * modeIndex,
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                    label = "editSheetModeSlide"
+                )
+
+                Box(
+                    modifier = Modifier
+                        .offset(x = modeOffset)
+                        .width(halfWidth)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(colors = currentPalette))
+                )
+
+                Row(modifier = Modifier.fillMaxSize()) {
+                    listOf(false to "Edit Details", true to "Move / Reschedule").forEach { (resched, label) ->
+                        val selected = isRescheduleMode == resched
+                        val textColor by animateColorAsState(
+                            targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(180),
+                            label = "editModeText_$label"
                         )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    if (!selected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isRescheduleMode = resched
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = label,
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                color = textColor,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
@@ -3353,39 +3437,60 @@ private fun AddClassBottomSheetContent(
         }
     }
 
-        // Symmetrical 7-Day Week Strip (Card container matching app aesthetic)
+        // Symmetrical 7-Day Week Strip with Zero-Reflow Sliding Pill
         if (scheduleDays.isNotEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = if (isDark) Color(0xFF131B2E) else Color.White,
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                shadowElevation = if (isDark) 0.dp else 2.dp
+            val activeDaySlot = scheduleDays.indexOfFirst { it.dayIndex == selectedDayIndex }.coerceAtLeast(0)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isDark) Color(0xFF0E1629) else Color(0xFFF1F5F9))
+                    .border(
+                        1.dp,
+                        if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                        RoundedCornerShape(14.dp)
+                    )
+                    .padding(4.dp)
             ) {
-                Row(
+                val daySlotW = maxWidth / scheduleDays.size
+                val dayPillX by animateDpAsState(
+                    targetValue = daySlotW * activeDaySlot,
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
+                    label = "sheetDaySlide"
+                )
+
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                        .offset(x = dayPillX)
+                        .width(daySlotW)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.linearGradient(colors = currentPalette))
+                )
+
+                Row(modifier = Modifier.fillMaxSize()) {
                     scheduleDays.forEach { day ->
                         val isSelected = day.dayIndex == selectedDayIndex
+                        val dayColor by animateColorAsState(
+                            targetValue = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(160),
+                            label = "sheetDayTxt_${day.dayIndex}"
+                        )
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(
-                                    if (isSelected) {
-                                        Brush.linearGradient(colors = currentPalette)
-                                    } else {
-                                        SolidColor(Color.Transparent)
-                                    }
-                                )
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null
-                                ) { onSelectDay(day.dayIndex) },
+                                ) {
+                                    if (!isSelected) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSelectDay(day.dayIndex)
+                                    }
+                                },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -3393,7 +3498,8 @@ private fun AddClassBottomSheetContent(
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 11.5.sp,
                                 fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                color = dayColor,
+                                maxLines = 1
                             )
                         }
                     }
@@ -3447,53 +3553,80 @@ private fun AddClassBottomSheetContent(
                             }
                         }
                     } else {
-                        // 1. SLEEK CARD COLOR PALETTE PICKER (Edit Details & Add Class)
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = currentPalette.first().copy(alpha = if (isDark) 0.12f else 0.06f),
-                            border = BorderStroke(1.dp, currentPalette.first().copy(alpha = if (isDark) 0.25f else 0.16f))
+                        // 1. SLEEK CARD COLOR PALETTE PICKER (Clean equal swatches + outer focus ring)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDark) Color(0xFF0E1629) else Color(0xFFF8FAFC))
+                                .border(
+                                    1.dp,
+                                    if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
-                                    text = "Card Color",
+                                    text = "Accent Color",
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                                Text(
+                                    text = "Syncs Hero & timeline card",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
 
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    accentPalettes.forEachIndexed { index, palette ->
-                                        val isSelected = selectedAccentIndex == index
-                                        Box(
-                                            modifier = Modifier
-                                                .size(24.dp)
-                                                .clip(CircleShape)
-                                                .background(Brush.linearGradient(palette))
-                                                .then(
-                                                    if (isSelected) {
-                                                        Modifier.border(2.5.dp, Color.White, CircleShape)
-                                                            .border(1.dp, palette.first(), CircleShape)
-                                                    } else Modifier
-                                                )
-                                                .clickable { selectedAccentIndex = index },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            if (isSelected) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(13.dp)
-                                                )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                accentPalettes.forEachIndexed { index, palette ->
+                                    val isSelected = selectedAccentIndex == index
+                                    val swatchScale by animateFloatAsState(
+                                        targetValue = if (isSelected) 1.12f else 1.0f,
+                                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                                        label = "colorSwatchScale_$index"
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .graphicsLayer {
+                                                scaleX = swatchScale
+                                                scaleY = swatchScale
                                             }
+                                            .clip(CircleShape)
+                                            .then(
+                                                if (isSelected) {
+                                                    Modifier.border(2.dp, palette.first(), CircleShape)
+                                                } else Modifier
+                                            )
+                                            .padding(3.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(palette))
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                selectedAccentIndex = index
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(12.dp)
+                                            )
                                         }
                                     }
                                 }
@@ -3688,30 +3821,35 @@ private fun AddClassBottomSheetContent(
                         }
                     }
 
-                    // 6. TIME SLOT (Full Width so time never clips) & ROOM NO
-                    ModernSheetInputField(
-                        value = timeSlot,
-                        onValueChange = { timeSlot = it },
-                        label = "Time Slot",
-                        placeholder = "08:15 AM - 09:45 AM",
-                        icon = Icons.Default.AccessTime,
-                        accentColor = currentPalette.first(),
-                        isDark = isDark,
-                        imeAction = ImeAction.Next,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    // 6. TIME SLOT & ROOM NO (Compact 2-column row)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ModernSheetInputField(
+                            value = timeSlot,
+                            onValueChange = { timeSlot = it },
+                            label = "Time Slot",
+                            placeholder = "08:15 AM - 09:45 AM",
+                            icon = Icons.Default.AccessTime,
+                            accentColor = currentPalette.first(),
+                            isDark = isDark,
+                            imeAction = ImeAction.Next,
+                            modifier = Modifier.weight(1.45f)
+                        )
 
-                    ModernSheetInputField(
-                        value = room,
-                        onValueChange = { room = it },
-                        label = "Room No",
-                        placeholder = "Room 602",
-                        icon = Icons.Default.Home,
-                        accentColor = currentPalette.first(),
-                        isDark = isDark,
-                        imeAction = ImeAction.Done,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                        ModernSheetInputField(
+                            value = room,
+                            onValueChange = { room = it },
+                            label = "Room",
+                            placeholder = "2810",
+                            icon = Icons.Default.Home,
+                            accentColor = currentPalette.first(),
+                            isDark = isDark,
+                            imeAction = ImeAction.Done,
+                            modifier = Modifier.weight(0.75f)
+                        )
+                    }
 
                     // 7. Conflict Detection & No-Change Check
                     val effectiveSlot = timeSlot.ifBlank {

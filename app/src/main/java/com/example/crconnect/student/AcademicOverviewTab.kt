@@ -77,6 +77,21 @@ fun AcademicOverviewTab(
 
     val advNameDisplay = resolveDisplayAdvisorName(profile.advisorName)
     val advEmailDisplay = resolveDisplayAdvisorEmail(profile.advisorEmail)
+    val hasAdvisorAssigned = advNameDisplay != "Not Set"
+    val hasValidAdvisorEmail = advEmailDisplay != "Not Set" && advEmailDisplay.contains("@")
+    val deptFull = profile.department.ifBlank { "Department of CSE, BUBT" }
+    val deptShort = if (deptFull.contains("CSE", ignoreCase = true)) "CSE, BUBT" else deptFull
+
+    val glassCardBg = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xF018243D), Color(0xF50E1629)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF5F8FAFC)))
+    }
+    val glassCardBorder = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0x4094A3B8), Color(0x1A334155)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
+    }
 
     // Manual Courses persistence (unified across Academics & Profile)
     val coursePrefs = remember { context.getSharedPreferences(MANUAL_COURSES_PREFS, Context.MODE_PRIVATE) }
@@ -386,15 +401,13 @@ fun AcademicOverviewTab(
         }
 
         // 2. Attendance Records & History Action Banner
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .clickable { showAttendanceSubPage = true },
-            shape = RoundedCornerShape(20.dp),
-            color = if (isDark) Color(0xFF131B2E) else Color.White,
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-            shadowElevation = if (isDark) 0.dp else 4.dp
+                .background(glassCardBg)
+                .border(1.dp, glassCardBorder, RoundedCornerShape(20.dp))
+                .clickable { showAttendanceSubPage = true }
         ) {
             Row(
                 modifier = Modifier
@@ -467,12 +480,12 @@ fun AcademicOverviewTab(
         val accentLightPurple = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
         val totalWeeklyClasses = remember(enrolledCourseList) { enrolledCourseList.sumOf { it.weeklyClasses } }
 
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = if (isDark) Color(0xFF131B2E) else Color.White,
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-            shadowElevation = if (isDark) 0.dp else 4.dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(glassCardBg)
+                .border(1.dp, glassCardBorder, RoundedCornerShape(20.dp))
         ) {
             Column(
                 modifier = Modifier
@@ -852,8 +865,8 @@ fun AcademicOverviewTab(
             )
             AcademicBentoTile(
                 title = "INTAKE",
-                value = "${profile.intake.ifBlank { "55" }} · ${profile.section.ifBlank { "6" }}",
-                subtitle = "CSE, BUBT",
+                value = "${profile.intake.ifBlank { "--" }} · ${profile.section.ifBlank { "--" }}",
+                subtitle = deptShort,
                 accentColor = Color(0xFF0066FF),
                 isDark = isDark,
                 onClick = { showSectionDialog = true },
@@ -871,12 +884,12 @@ fun AcademicOverviewTab(
         }
 
         // 5. Academic Advisor Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = if (isDark) Color(0xFF131B2E) else Color.White,
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-            shadowElevation = if (isDark) 0.dp else 4.dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(glassCardBg)
+                .border(1.dp, glassCardBorder, RoundedCornerShape(20.dp))
         ) {
             Column(
                 modifier = Modifier
@@ -927,7 +940,6 @@ fun AcademicOverviewTab(
                         }
                     }
 
-                    val hasAdvisorAssigned = advNameDisplay != "Not Set"
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = if (hasAdvisorAssigned) {
@@ -963,145 +975,198 @@ fun AcademicOverviewTab(
                     }
                 }
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, if (isDark) Color(0x33FFFFFF) else Color(0xFFE2E8F0))
-                ) {
-                    Column(
+                if (!hasAdvisorAssigned) {
+                    // Clean Unset Empty State (no fake details or broken mailto:Not Set)
+                    Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showAdvisorPage = true
+                            },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isDark) Color(0x143B82F6) else Color(0x0D0066FF),
+                        border = BorderStroke(1.dp, Color(0xFF3B82F6).copy(alpha = 0.25f))
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = advNameDisplay,
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFF0066FF).copy(alpha = if (isDark) 0.2f else 0.1f),
-                                border = BorderStroke(1.dp, Color(0xFF0066FF).copy(alpha = 0.3f))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "CSE Dept",
+                                    text = "No advisor assigned yet",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0066FF),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Tap to add your faculty advisor's name & email",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = "Add Advisor",
+                                tint = Color(0xFF3B82F6),
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-
-                        Text(
-                            text = "Assistant Professor & Academic Advisor",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Text(
-                            text = "Department of CSE, BUBT",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-
-                        Spacer(modifier = Modifier.height(2.dp))
-
-                        Text(
-                            text = advEmailDisplay,
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0066FF),
-                            modifier = Modifier.clickable {
-                                val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                    data = Uri.parse("mailto:$advEmailDisplay")
-                                }
-                                context.startActivity(Intent.createChooser(intent, "Email Academic Advisor"))
-                            }
-                        )
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    }
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isDark) Color(0x1AFFFFFF) else Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, if (isDark) Color(0x24FFFFFF) else Color(0xFFE2E8F0))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable {
-                                        val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                            data = Uri.parse("mailto:$advEmailDisplay")
-                                        }
-                                        context.startActivity(Intent.createChooser(intent, "Email Advisor"))
-                                    },
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFF059669).copy(alpha = if (isDark) 0.2f else 0.1f),
-                                border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.3f))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Text(
+                                    text = advNameDisplay,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFF0066FF).copy(alpha = if (isDark) 0.2f else 0.1f),
+                                    border = BorderStroke(1.dp, Color(0xFF0066FF).copy(alpha = 0.3f))
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Email,
-                                        contentDescription = null,
-                                        tint = Color(0xFF059669),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Email Advisor",
+                                        text = deptShort,
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 12.sp,
+                                        fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF059669)
+                                        color = Color(0xFF60A5FA),
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
                             }
 
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { showAdvisorPage = true },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isDark) Color(0xFF28364D) else Color(0xFFE2E8F0),
-                                border = BorderStroke(1.dp, if (isDark) Color(0x33FFFFFF) else Color(0xFFCBD5E1))
+                            Text(
+                                text = deptFull,
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            if (hasValidAdvisorEmail) {
+                                Text(
+                                    text = advEmailDisplay,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF),
+                                    modifier = Modifier.clickable {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$advEmailDisplay"))
+                                            context.startActivity(Intent.createChooser(intent, "Email Academic Advisor"))
+                                        } catch (e: Exception) {
+                                            ToastHelper.show(context, "No email app found")
+                                        }
+                                    }
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(4.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                if (hasValidAdvisorEmail) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                try {
+                                                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$advEmailDisplay"))
+                                                    context.startActivity(Intent.createChooser(intent, "Email Advisor"))
+                                                } catch (e: Exception) {
+                                                    ToastHelper.show(context, "No email app found")
+                                                }
+                                            },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFF059669).copy(alpha = if (isDark) 0.2f else 0.1f),
+                                        border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.3f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Email,
+                                                contentDescription = null,
+                                                tint = Color(0xFF10B981),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Email Advisor",
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF10B981)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { showAdvisorPage = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isDark) Color(0x1AFFFFFF) else Color(0xFFE2E8F0),
+                                    border = BorderStroke(1.dp, if (isDark) Color(0x28FFFFFF) else Color(0xFFCBD5E1))
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Person,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Full Profile",
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Edit,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Edit Advisor",
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1717,13 +1782,22 @@ private fun AcademicBentoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        color = if (isDark) Color(0xFF131B2E) else Color.White,
-        border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-        shadowElevation = if (isDark) 0.dp else 4.dp,
-        onClick = onClick
+    val tileBg = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xF018243D), Color(0xF50E1629)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF5F8FAFC)))
+    }
+    val tileBorder = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0x4094A3B8), Color(0x1A334155)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
+    }
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(18.dp))
+            .background(tileBg)
+            .border(1.dp, tileBorder, RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
     ) {
         Column(
             modifier = Modifier

@@ -162,10 +162,16 @@ fun ProfileTab(
     onLogout: () -> Unit = onSignOut
 ) {
     val scrollState = rememberScrollState()
-    var showAdvisorPage by remember { mutableStateOf(false) }
-    var showSettingsPage by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var showNotificationSettingsDialog by remember { mutableStateOf(false) }
-    var notificationsEnabled by remember { mutableStateOf(true) }
+    var notificationsEnabled by remember {
+        mutableStateOf(
+            com.example.crconnect.student.notifications.NotificationRepository.isClassReminderEnabled(context)
+        )
+    }
+    var hapticsEnabled by remember {
+        mutableStateOf(com.example.crconnect.core.utils.HapticUtils.isHapticsEnabled(context))
+    }
 
     var showSectionDialog by remember { mutableStateOf(false) }
     var sectionInput by remember(profile.section) { mutableStateOf(profile.section) }
@@ -174,8 +180,12 @@ fun ProfileTab(
     var cgpaInput by remember(profile.cgpa) { mutableStateOf(profile.cgpa) }
 
     var showAdvisorDialog by remember { mutableStateOf(false) }
-    var advisorNameInput by remember(profile.advisorName) { mutableStateOf(profile.advisorName) }
-    var advisorEmailInput by remember(profile.advisorEmail) { mutableStateOf(profile.advisorEmail) }
+    var advisorNameInput by remember(profile.advisorName) {
+        mutableStateOf(if (profile.advisorName.isNotBlank() && profile.advisorName != "--") profile.advisorName else "")
+    }
+    var advisorEmailInput by remember(profile.advisorEmail) {
+        mutableStateOf(if (profile.advisorEmail.isNotBlank() && profile.advisorEmail != "--") profile.advisorEmail else "")
+    }
 
     var showTermDialog by remember { mutableStateOf(false) }
     var termInput by remember(profile.currentTerm) { mutableStateOf(profile.currentTerm) }
@@ -192,7 +202,6 @@ fun ProfileTab(
         )
     }
 
-    val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val haptic = LocalHapticFeedback.current
     val versionName = remember(context) {
@@ -230,70 +239,6 @@ fun ProfileTab(
         ((attendedClasses.size.toFloat() / evaluatedClasses.size) * 100).toInt()
     } else {
         0
-    }
-
-    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
-
-    if (showLogoutConfirmDialog) {
-        ModernGlassModal(
-            onDismissRequest = { showLogoutConfirmDialog = false },
-            icon = Icons.AutoMirrored.Filled.Logout,
-            iconTint = Color(0xFFDC2626),
-            iconBg = if (isDark) Color(0x26DC2626) else Color(0x18DC2626),
-            title = "Log Out Account",
-            subtitle = "You will need to sign in again to access the portal",
-            isDark = isDark,
-            confirmText = "Log Out",
-            confirmGradient = listOf(Color(0xFFDC2626), Color(0xFFB91C1C)),
-            onConfirm = {
-                showLogoutConfirmDialog = false
-                onLogout()
-            },
-            cancelText = "Stay Signed In"
-        ) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = if (isDark) Color(0x14DC2626) else Color(0x0CDC2626),
-                border = BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.2f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFDC2626).copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            tint = Color(0xFFDC2626),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = profile.name.ifBlank { "Student Account" },
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "ID: ${profile.studentId.ifBlank { "--" }} Â· Intake ${profile.intake.ifBlank { "--" }}",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
     }
 
     if (showCgpaDialog) {
@@ -458,40 +403,6 @@ fun ProfileTab(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-
-                // Quick Fill Pill for BUBT CSE Advisor
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isDark) Color(0x1A059669) else Color(0x12059669),
-                    border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.25f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            advisorNameInput = "Nasrin Akter"
-                            advisorEmailInput = "nasrinakter@bubt.edu.bd"
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.SupervisorAccount,
-                            contentDescription = null,
-                            tint = Color(0xFF059669),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Quick Fill: Nasrin Akter (NAA)",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF059669)
-                        )
-                    }
-                }
             }
         }
     }
@@ -751,1080 +662,79 @@ fun ProfileTab(
             }
         }
 
-    if (showAdvisorPage) {
-        FullScreenSubPageDialog(
-            onDismissRequest = { showAdvisorPage = false },
-            isDark = isDark
-        ) {
-            BackHandler {
-                showAdvisorPage = false
-            }
-
-            val clipboardManager = LocalClipboardManager.current
-            val advisorEmail = resolveDisplayAdvisorEmail(profile.advisorEmail)
-            val advisorDisplayName = resolveDisplayAdvisorName(profile.advisorName)
-
-            // Top App Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    onClick = { showAdvisorPage = false }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "Academic Advisor",
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Advisor details & contact info",
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-                    // Content
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // Card 1: Advisor Main Details Card
-                        DesignCard(padding = 20.dp) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Assigned Faculty Advisor",
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    if (profile.isCr) {
-                                        Surface(
-                                            modifier = Modifier.clickable { showAdvisorDialog = true },
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = MaterialTheme.colorScheme.primaryContainer
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Edit,
-                                                    contentDescription = "Edit Advisor",
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(12.dp)
-                                                )
-                                                Text(
-                                                    text = "Edit (CR)",
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                                        ) {
-                                            Text(
-                                                text = "Advisor (CR Editable)",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Advisor Name Row
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .then(
-                                            if (profile.advisorName.contains("Nasrin Akter", ignoreCase = true)) {
-                                                Modifier.clickable {
-                                                    try {
-                                                        val intent = Intent(
-                                                            Intent.ACTION_VIEW,
-                                                            Uri.parse("https://bubt.edu.bd/department/department-of-computer-science-engineering/faculty/profile/NAA")
-                                                        )
-                                                        context.startActivity(intent)
-                                                    } catch (e: Exception) {
-                                                        ToastHelper.show(context, "Could not open faculty profile")
-                                                    }
-                                                }
-                                            } else Modifier
-                                        )
-                                        .padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = "Advisor",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = "Department of CSE, BUBT",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Normal,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                        )
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = advisorDisplayName,
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        if (profile.advisorName.contains("Nasrin Akter", ignoreCase = true)) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                                contentDescription = "View Profile",
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Advisor Email Row
-                                KeyValueRow(
-                                    key = "Advisor Email",
-                                    value = advisorEmail,
-                                    valueColor = MaterialTheme.colorScheme.onSurface
-                                )
-
-                                // Action Buttons Row: Email & Copy
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            try {
-                                                val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                                    data = Uri.parse("mailto:$advisorEmail")
-                                                    putExtra(Intent.EXTRA_SUBJECT, "Query regarding academic advising")
-                                                }
-                                                context.startActivity(intent)
-                                            } catch (e: Exception) {
-                                                ToastHelper.show(context, "No email app found")
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(44.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            contentColor = MaterialTheme.colorScheme.primary
-                                        )
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Email,
-                                                contentDescription = "Email",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = "Email Advisor",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-
-                                    OutlinedButton(
-                                        onClick = {
-                                            clipboardManager.setText(AnnotatedString(advisorEmail))
-                                            ToastHelper.show(context, "Advisor email copied to clipboard")
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(44.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                            contentColor = MaterialTheme.colorScheme.onSurface
-                                        )
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.ContentCopy,
-                                                contentDescription = "Copy",
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = "Copy Email",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        // Card 2: Guidance Notice
-                        DesignCard(padding = 18.dp) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "Academic Advising Support",
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 14.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "Your assigned faculty advisor assists with semester registration approvals, graduation credit verification, and academic guidance. To update advisor records, consult your Class Representative (CR).",
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 17.sp
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(24.dp))
-                    }
-        }
+    val primaryAccent = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+    val emeraldAccent = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+    val glassCardBg = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xF018243D), Color(0xF50E1629)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF5F8FAFC)))
     }
-
-    if (showSettingsPage) {
-        FullScreenSubPageDialog(
-            onDismissRequest = { showSettingsPage = false },
-            isDark = isDark
-        ) {
-            BackHandler {
-                showSettingsPage = false
-            }
-
-            // Top App Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    onClick = { showSettingsPage = false }
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = "Settings",
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = "Theme, profile picture, notifications & support",
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-                    // Content
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // 1. Student Identity Header Card
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(22.dp),
-                            color = if (isDark) Color(0xFF131B2E) else Color.White,
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 4.dp
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                // Avatar with camera edit badge
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clickable { onEditProfilePicture() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(56.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
-                                            .border(1.5.dp, Color(0xFF0066FF).copy(alpha = 0.5f), CircleShape)
-                                    ) {
-                                        val imgVersion = ProfileImageCacheHelper.cacheVersion
-                                        key(profile.profileImageUrl, imgVersion) {
-                                            val bitmap = remember(profile.profileImageUrl, imgVersion) {
-                                                ProfileImageCacheHelper.loadBitmapFromPathOrBase64(profile.profileImageUrl)
-                                            }
-
-                                            if (bitmap != null) {
-                                                Image(
-                                                    bitmap = bitmap.asImageBitmap(),
-                                                    contentDescription = "Profile Picture",
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            } else if (profile.profileImageUrl.isNotBlank()) {
-                                                AndroidView(
-                                                    factory = { ctx ->
-                                                        ImageView(ctx).apply {
-                                                            layoutParams = android.view.ViewGroup.LayoutParams(
-                                                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-                                                            )
-                                                            scaleType = ImageView.ScaleType.CENTER_CROP
-                                                            Glide.with(this)
-                                                                .load(profile.profileImageUrl)
-                                                                .circleCrop()
-                                                                .signature(ObjectKey("${profile.profileImageUrl}_$imgVersion"))
-                                                                .into(this)
-                                                        }
-                                                    },
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
-                                            } else {
-                                                Box(
-                                                    modifier = Modifier.fillMaxSize(),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Text(
-                                                        text = profile.name.take(1).uppercase(),
-                                                        fontFamily = PlusJakartaSansFontFamily,
-                                                        fontSize = 20.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = Color(0xFF0066FF)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    // Camera Edit Badge Pill
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .align(Alignment.BottomEnd)
-                                            .clip(CircleShape)
-                                            .background(Color(0xFF0066FF))
-                                            .border(1.dp, Color.White, CircleShape),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.CameraAlt,
-                                            contentDescription = "Edit photo",
-                                            tint = Color.White,
-                                            modifier = Modifier.size(10.dp)
-                                        )
-                                    }
-                                }
-
-                                // Details
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = profile.name.ifBlank { "Student Account" },
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "ID: ${profile.studentId.ifBlank { "--" }} Â· In ${profile.intake.ifBlank { "--" }} Sec ${profile.section.ifBlank { "--" }}",
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF0066FF)
-                                    )
-                                    Text(
-                                        text = if (profile.department.contains("CSE", true)) "Department of CSE, BUBT" else profile.department,
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 13.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-
-                        // 2. Appearance Section (directly on surfaceâ€”no double box!)
-                        Text(
-                            text = "APPEARANCE",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-                        )
-
-                        GlassySegmentedThemeSwitcher(
-                            selectedTheme = themeMode,
-                            onThemeSelected = { mode ->
-                                onThemeModeSelected(mode)
-                            },
-                            isDark = isDark
-                        )
-
-                        // 3. Account & Preferences Section (unified clean card, cohesive blue/emerald accents)
-                        Text(
-                            text = "ACCOUNT & PREFERENCES",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-                        )
-
-                        var hapticsEnabled by remember {
-                            mutableStateOf(com.example.crconnect.core.utils.HapticUtils.isHapticsEnabled(context))
-                        }
-                        val primaryAccent = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
-                        val emeraldAccent = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (isDark) Color(0xFF131B2E) else Color.White,
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 2.dp
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                GlassyActionRow(
-                                    icon = Icons.Default.Lock,
-                                    iconTint = emeraldAccent,
-                                    title = "Security & Biometrics",
-                                    subtitle = "Lock, password & vault",
-                                    onClick = { onSecuritySettings() },
-                                    isDark = isDark
-                                )
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 48.dp)
-                                        .height(1.dp)
-                                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { showNotificationSettingsDialog = true },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Notifications,
-                                                contentDescription = null,
-                                                tint = primaryAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Text(
-                                                text = "Class & Routine Alerts",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Tap to customize",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    GlassySmoothSwitch(
-                                        checked = notificationsEnabled,
-                                        onCheckedChange = {
-                                            notificationsEnabled = it
-                                            com.example.crconnect.student.notifications.NotificationRepository.setClassReminderEnabled(context, it)
-                                        }
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 48.dp)
-                                        .height(1.dp)
-                                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                                )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Vibration,
-                                                contentDescription = null,
-                                                tint = primaryAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Text(
-                                                text = "Tactile Haptics",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Subtle vibration feedback",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    GlassySmoothSwitch(
-                                        checked = hapticsEnabled,
-                                        onCheckedChange = {
-                                            hapticsEnabled = it
-                                            com.example.crconnect.core.utils.HapticUtils.setHapticsEnabled(context, it)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-
-                        // 4. Data & Support Section
-                        Text(
-                            text = "DATA & SUPPORT",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 4.dp, top = 2.dp)
-                        )
-
-                        val isUpdateAvailable = uiState.isUpdateAvailable
-                        val updateUrl = uiState.updateUrl
-                        val latestTag = uiState.latestVersionName.ifBlank { "v1.2.0" }
-
-                        val infiniteTransition = rememberInfiniteTransition(label = "updatePulse")
-                        val pulseAlpha by infiniteTransition.animateFloat(
-                            initialValue = 0.35f,
-                            targetValue = 1.0f,
-                            animationSpec = infiniteRepeatable(
-                                animation = tween(800, easing = LinearEasing),
-                                repeatMode = RepeatMode.Reverse
-                            ),
-                            label = "pulseAlpha"
-                        )
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = if (isDark) Color(0xFF131B2E) else Color.White,
-                            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-                            shadowElevation = if (isDark) 0.dp else 2.dp
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                // Sync Routine Schedule Row
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.CloudSync,
-                                                contentDescription = null,
-                                                tint = primaryAccent,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Text(
-                                                text = "Sync Routine Schedule",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "Fetch latest classes from cloud",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-
-                                    Surface(
-                                        modifier = Modifier.clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onSyncRoutine()
-                                        },
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)
-                                    ) {
-                                        Text(
-                                            text = "Re-Sync",
-                                            fontFamily = PlusJakartaSansFontFamily,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = primaryAccent,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 48.dp)
-                                        .height(1.dp)
-                                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                                )
-
-                                GlassyActionRow(
-                                    icon = Icons.Default.School,
-                                    iconTint = primaryAccent,
-                                    title = "BUBT Notice Board",
-                                    subtitle = "Official university circulars",
-                                    onClick = {
-                                        try {
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bubt.edu.bd/home/all_notices"))
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
-                                            ToastHelper.show(context, "Could not open browser")
-                                        }
-                                    },
-                                    isDark = isDark,
-                                    trailingIcon = Icons.AutoMirrored.Filled.OpenInNew
-                                )
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 48.dp)
-                                        .height(1.dp)
-                                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
-                                )
-
-                                // App Version Row
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            if (isUpdateAvailable) {
-                                                onShowUpdateDialog()
-                                            } else {
-                                                onCheckUpdate()
-                                            }
-                                        }
-                                        .padding(vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(36.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(Color(0xFF7C3AED).copy(alpha = if (isDark) 0.2f else 0.1f))
-                                                .border(1.dp, Color(0xFF7C3AED).copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Info,
-                                                contentDescription = null,
-                                                tint = Color(0xFF7C3AED),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = "CRConnect v$versionName",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = "BUBT CSE Edition Â· Stable Build",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 13.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-
-                                    if (isUpdateAvailable) {
-                                        Surface(
-                                            shape = RoundedCornerShape(20.dp),
-                                            color = if (isDark) Color(0xFF1E1B4B) else Color(0xFFEEF2FF),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isDark) Color(0xFF6366F1).copy(alpha = 0.6f) else Color(0xFFC7D2FE)
-                                            )
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(6.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color(0xFF6366F1))
-                                                )
-                                                Text(
-                                                    text = "Update",
-                                                    fontFamily = PlusJakartaSansFontFamily,
-                                                    fontSize = 11.5.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (isDark) Color(0xFFA5B4FC) else Color(0xFF4338CA)
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        Surface(
-                                            shape = RoundedCornerShape(20.dp),
-                                            color = if (isDark) Color(0xFF064E3B).copy(alpha = 0.3f) else Color(0xFFECFDF5),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                if (isDark) Color(0xFF059669).copy(alpha = 0.5f) else Color(0xFFA7F3D0)
-                                            )
-                                        ) {
-                                            Text(
-                                                text = "Latest",
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isDark) Color(0xFF34D399) else Color(0xFF059669),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(96.dp))
-                    }
-        }
+    val glassCardBorder = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0x4094A3B8), Color(0x1A334155)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
     }
+    val dividerColor = if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000)
 
-    val screenBg = Color.Transparent
+    val studentIdText = if (
+        profile.studentId.isBlank() ||
+        profile.studentId == "--" ||
+        profile.studentId.contains("@") ||
+        profile.studentId.equals(profile.email, ignoreCase = true)
+    ) "--" else profile.studentId
+
+    val advNameDisplay = resolveDisplayAdvisorName(profile.advisorName)
+    val advEmailDisplay = resolveDisplayAdvisorEmail(profile.advisorEmail)
+    val hasAdvisorEmail = advEmailDisplay != "Not Set" && advEmailDisplay.contains("@")
+    val isUpdateAvailable = uiState.isUpdateAvailable
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(screenBg)
+            .background(Color.Transparent)
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Card 1: Apple Wallet Style Glassmorphic Digital Pass
-        val studentIdText = if (profile.studentId.isBlank() || profile.studentId == "--" || profile.studentId.contains("@") || profile.studentId.equals(profile.email, ignoreCase = true)) {
-            "--"
-        } else {
-            profile.studentId
-        }
-
-        val cardGradients = if (isDark) {
-            listOf(Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF1E293B))
-        } else {
-            listOf(Color(0xFF0040A8), Color(0xFF0052CC), Color(0xFF1D4ED8))
-        }
-
+        // 1. Executive Frosted Identity Card + Inline 3-Stat Bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (isDark) 0.dp else 12.dp,
-                    shape = RoundedCornerShape(26.dp),
-                    ambientColor = Color(0x400052CC),
-                    spotColor = Color(0x400052CC)
+                    elevation = if (isDark) 12.dp else 6.dp,
+                    shape = RoundedCornerShape(24.dp),
+                    ambientColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A),
+                    spotColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A)
                 )
-                .clip(RoundedCornerShape(26.dp))
-                .background(Brush.linearGradient(cardGradients))
-                .border(
-                    width = 1.dp,
-                    color = Color.White.copy(alpha = if (isDark) 0.2f else 0.35f),
-                    shape = RoundedCornerShape(26.dp)
-                )
+                .clip(RoundedCornerShape(24.dp))
+                .background(glassCardBg)
+                .border(1.dp, glassCardBorder, RoundedCornerShape(24.dp))
         ) {
-            // Ambient Background Circles
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(26.dp))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 40.dp, y = (-30).dp)
-                        .size(190.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.08f))
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 50.dp, y = 40.dp)
-                        .size(160.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.05f))
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Top Ribbon: University Identity + Live Active Pill
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.School,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Text(
-                            text = "BUBT Â· STUDENT PASS",
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White.copy(alpha = 0.9f),
-                            letterSpacing = 1.2.sp
-                        )
-                    }
-
-                    // Glass Active Pill
+                    // Avatar with subtle blue ring & camera badge
                     Box(
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFF10B981).copy(alpha = 0.25f))
-                            .border(1.dp, Color(0xFF34D399).copy(alpha = 0.5f), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(6.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF34D399))
-                            )
-                            Text(
-                                text = "Active",
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Student Card Body: Avatar on Left + Details on Right
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Circular Avatar with Dual Glow Ring + Camera Badge
-                    Box(
-                        modifier = Modifier
-                            .size(80.dp)
+                            .size(68.dp)
                             .clickable { onEditProfilePicture() },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(76.dp)
+                                .size(64.dp)
                                 .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.15f))
-                                .border(2.5.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                                .padding(2.5.dp)
+                                .background(if (isDark) Color(0xFF1E293B) else Color(0xFFF1F5F9))
+                                .border(2.dp, primaryAccent.copy(alpha = 0.65f), CircleShape)
+                                .padding(2.dp)
                                 .clip(CircleShape)
                         ) {
                             val imgVersion = ProfileImageCacheHelper.cacheVersion
@@ -1832,15 +742,12 @@ fun ProfileTab(
                                 val bitmap = remember(profile.profileImageUrl, imgVersion) {
                                     ProfileImageCacheHelper.loadBitmapFromPathOrBase64(profile.profileImageUrl)
                                 }
-
                                 if (bitmap != null) {
                                     Image(
                                         bitmap = bitmap.asImageBitmap(),
                                         contentDescription = "Profile Picture",
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
                                     )
                                 } else if (profile.profileImageUrl.isNotBlank()) {
                                     AndroidView(
@@ -1851,7 +758,6 @@ fun ProfileTab(
                                                     android.view.ViewGroup.LayoutParams.MATCH_PARENT
                                                 )
                                                 scaleType = ImageView.ScaleType.CENTER_CROP
-                                                setOnClickListener { onEditProfilePicture() }
                                                 Glide.with(this)
                                                     .load(profile.profileImageUrl)
                                                     .circleCrop()
@@ -1861,7 +767,6 @@ fun ProfileTab(
                                             }
                                         },
                                         update = { view ->
-                                            view.setOnClickListener { onEditProfilePicture() }
                                             Glide.with(view)
                                                 .load(profile.profileImageUrl)
                                                 .circleCrop()
@@ -1869,153 +774,146 @@ fun ProfileTab(
                                                 .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
                                                 .into(view)
                                         },
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(CircleShape)
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape)
                                     )
                                 } else {
-                                    AnimatedAvatarPlaceholder(size = 76.dp, iconSize = 36.dp)
+                                    Box(
+                                        modifier = Modifier.fillMaxSize(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = profile.initials.ifBlank { computeInitials(profile.name) },
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = primaryAccent
+                                        )
+                                    }
                                 }
                             }
                         }
 
-                        // Camera Badge Overlay
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .offset(x = 2.dp, y = 2.dp)
-                                .size(24.dp)
-                                .shadow(3.dp, CircleShape)
+                                .size(22.dp)
                                 .clip(CircleShape)
-                                .background(Color.White)
-                                .border(1.dp, Color(0xFF0052CC), CircleShape),
+                                .background(Color(0xFF0066FF))
+                                .border(1.5.dp, if (isDark) Color(0xFF0E1629) else Color.White, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CameraAlt,
-                                contentDescription = "Edit photo",
-                                tint = Color(0xFF0052CC),
-                                modifier = Modifier.size(13.dp)
+                                contentDescription = "Change Photo",
+                                tint = Color.White,
+                                modifier = Modifier.size(11.dp)
                             )
                         }
                     }
 
-                    // Student Information
+                    // Identity Details
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        val formattedName = remember(profile.name) {
-                            profile.name.replace(Regex("\\s*-\\s*"), "-").trim().ifBlank { "Student" }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = profile.name.ifBlank { "Student" },
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 16.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (profile.isCr) {
+                                GlassCrBadge()
+                            }
                         }
-                        Text(
-                            text = formattedName,
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            maxLines = 2,
-                            lineHeight = 22.sp,
-                            overflow = TextOverflow.Ellipsis
-                        )
 
                         Text(
-                            text = profile.email.ifBlank { "student@bubt.edu.bd" },
+                            text = profile.email,
                             fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 12.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
 
                         Spacer(modifier = Modifier.height(2.dp))
 
-                        // Pills row: ID pill + Intake/Sec pill + CR
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // ID Pill with copy
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.18f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        if (studentIdText != "--") {
-                                            clipboardManager.setText(AnnotatedString(studentIdText))
-                                            ToastHelper.show(context, "ID copied: $studentIdText")
-                                        }
+                            // Copyable Student ID chip
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDark) Color(0x1A60A5FA) else Color(0x120066FF),
+                                border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.25f)),
+                                modifier = Modifier.clickable {
+                                    if (studentIdText != "--") {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        clipboardManager.setText(AnnotatedString(studentIdText))
+                                        ToastHelper.show(context, "Student ID copied")
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                }
                             ) {
                                 Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "ID: $studentIdText",
+                                        text = "ID $studentIdText",
                                         fontFamily = PlusJakartaSansFontFamily,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = primaryAccent,
+                                        maxLines = 1
                                     )
                                     Icon(
                                         imageVector = Icons.Default.ContentCopy,
                                         contentDescription = "Copy ID",
-                                        tint = Color.White.copy(alpha = 0.8f),
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                }
-                            }
-
-                            // Intake & Section Pill (clickable to edit section)
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.18f))
-                                    .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        sectionInput = profile.section
-                                        showSectionDialog = true
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = "In ${profile.intake.ifBlank { "--" }} Â· Sec ${profile.section.ifBlank { "--" }}",
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = "Edit Section",
-                                        tint = Color.White.copy(alpha = 0.8f),
+                                        tint = primaryAccent.copy(alpha = 0.8f),
                                         modifier = Modifier.size(10.dp)
                                     )
                                 }
                             }
 
-                            if (profile.isCr) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFFF59E0B).copy(alpha = 0.3f))
-                                        .border(1.dp, Color(0xFFFBBF24).copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                            // Editable Intake & Section chip
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isDark) Color(0x14FFFFFF) else Color(0x0D0F172A),
+                                border = BorderStroke(1.dp, if (isDark) Color(0x24FFFFFF) else Color(0x1A0F172A)),
+                                modifier = Modifier.clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    sectionInput = profile.section
+                                    showSectionDialog = true
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "âš¡ CR",
+                                        text = "In ${profile.intake.ifBlank { "--" }} · Sec ${profile.section.ifBlank { "--" }}",
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = "Edit Section",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(10.dp)
                                     )
                                 }
                             }
@@ -2023,162 +921,571 @@ fun ProfileTab(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // Card Bottom Strip: Department Identity
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .height(1.dp)
+                        .background(dividerColor)
+                )
+
+                // Compact 3-Column Academic Summary Strip (replaces redundant 2x2 Bento grid)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Stat 1: CGPA
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showCgpaDialog = true
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = if (profile.cgpa.isNotBlank() && profile.cgpa != "--") profile.cgpa else "--",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "CGPA",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 0.5.sp
+                        )
+                    }
+
+                    Box(modifier = Modifier.width(1.dp).height(26.dp).background(dividerColor))
+
+                    // Stat 2: Attendance
+                    val attText = if (evaluatedClasses.isNotEmpty()) "$dynamicAttendancePct%" else "New"
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onNavigateToAcademics()
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = attText,
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = when {
+                                evaluatedClasses.isEmpty() -> MaterialTheme.colorScheme.onSurface
+                                dynamicAttendancePct >= 75 -> emeraldAccent
+                                else -> Color(0xFFF87171)
+                            },
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "ATTENDANCE",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 0.5.sp
+                        )
+                    }
+
+                    Box(modifier = Modifier.width(1.dp).height(26.dp).background(dividerColor))
+
+                    // Stat 3: Term
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showTermDialog = true
+                            }
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = profile.currentTerm.ifBlank { "Spring '$currShortYear" },
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "TERM",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            letterSpacing = 0.5.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2. APPEARANCE (1-tap theme switch directly on Profile)
+        Text(
+            text = "APPEARANCE",
+            fontFamily = PlusJakartaSansFontFamily,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+
+        GlassySegmentedThemeSwitcher(
+            selectedTheme = themeMode,
+            onThemeSelected = { mode -> onThemeModeSelected(mode) },
+            isDark = isDark
+        )
+
+        // 3. PREFERENCES & SECURITY
+        Text(
+            text = "PREFERENCES & SECURITY",
+            fontFamily = PlusJakartaSansFontFamily,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(glassCardBg)
+                .border(1.dp, glassCardBorder, RoundedCornerShape(20.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                GlassyActionRow(
+                    icon = Icons.Default.Lock,
+                    iconTint = emeraldAccent,
+                    title = "Security & Biometrics",
+                    subtitle = "App lock & password recovery",
+                    onClick = { onSecuritySettings() },
+                    isDark = isDark
+                )
+
+                Box(modifier = Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(dividerColor))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { showNotificationSettingsDialog = true },
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Badge,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (profile.department.contains("CSE", true)) "DEPARTMENT OF CSE Â· BUBT" else profile.department.uppercase(),
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White.copy(alpha = 0.9f),
-                            letterSpacing = 0.8.sp
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Notifications,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "Class & Routine Alerts",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Tap for reminder timing",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
+                    GlassySmoothSwitch(
+                        checked = notificationsEnabled,
+                        onCheckedChange = {
+                            notificationsEnabled = it
+                            com.example.crconnect.student.notifications.NotificationRepository.setClassReminderEnabled(context, it)
+                        }
+                    )
+                }
 
-                    Text(
-                        text = "OFFICIAL DIGITAL PASS",
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White.copy(alpha = 0.7f),
-                        letterSpacing = 0.8.sp
+                Box(modifier = Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(dividerColor))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Vibration,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "Tactile Haptics",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Subtle vibration feedback",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    GlassySmoothSwitch(
+                        checked = hapticsEnabled,
+                        onCheckedChange = {
+                            hapticsEnabled = it
+                            com.example.crconnect.core.utils.HapticUtils.setHapticsEnabled(context, it)
+                        }
                     )
                 }
             }
         }
 
-        // 2x2 Bento Quick Stats Grid
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        // 4. ACADEMICS & DATA
+        Text(
+            text = "ACADEMICS & DATA",
+            fontFamily = PlusJakartaSansFontFamily,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(glassCardBg)
+                .border(1.dp, glassCardBorder, RoundedCornerShape(20.dp))
         ) {
-            // Bento Tile 1: CGPA
-            BentoTileItem(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.WorkspacePremium,
-                iconTint = Color(0xFFF59E0B),
-                iconBg = if (isDark) Color(0x26F59E0B) else Color(0x18F59E0B),
-                title = "ACADEMIC CGPA",
-                value = if (profile.cgpa.isNotBlank() && profile.cgpa != "--") profile.cgpa else "--",
-                badge = if (profile.cgpa.isNotBlank() && profile.cgpa != "--") "Target 3.50" else "Tap to set",
-                isDark = isDark,
-                onClick = { showCgpaDialog = true }
-            )
-
-            // Bento Tile 2: Attendance
-            val attPctText = if (evaluatedClasses.isNotEmpty()) "$dynamicAttendancePct%" else "New Week"
-            val attBadge = if (evaluatedClasses.isEmpty()) "0 Classes" else if (dynamicAttendancePct >= 80) "Excellent" else if (dynamicAttendancePct >= 60) "Good" else "Needs Attn"
-            BentoTileItem(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.CalendarToday,
-                iconTint = Color(0xFF10B981),
-                iconBg = if (isDark) Color(0x2610B981) else Color(0x1810B981),
-                title = "ATTENDANCE",
-                value = attPctText,
-                badge = attBadge,
-                isDark = isDark,
-                onClick = { onNavigateToAcademics() }
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Bento Tile 3: Current Term
-            BentoTileItem(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.School,
-                iconTint = Color(0xFF8B5CF6),
-                iconBg = if (isDark) Color(0x268B5CF6) else Color(0x188B5CF6),
-                title = "CURRENT TERM",
-                value = profile.currentTerm.ifBlank { "Spring '$currShortYear" },
-                badge = "${computeUniqueCoursesCount(classMap)} Courses",
-                isDark = isDark,
-                onClick = { showTermDialog = true }
-            )
-
-            // Bento Tile 4: Academic Advisor
-            val hasAdvisor = profile.advisorName.isNotBlank() && profile.advisorName.trim() != "--"
-            val advisorBentoDisplay = resolveDisplayAdvisorName(profile.advisorName)
-            BentoTileItem(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.SupervisorAccount,
-                iconTint = Color(0xFF0066FF),
-                iconBg = if (isDark) Color(0x260066FF) else Color(0x180066FF),
-                title = "ADVISOR",
-                value = advisorBentoDisplay,
-                badge = if (hasAdvisor) "Assigned" else "Tap to set",
-                isDark = isDark,
-                onClick = { showAdvisorPage = true }
-            )
-        }
-
-        // Grouped Settings & Action Tile Container
-        val hasAdvisor = profile.advisorName.isNotBlank() && profile.advisorName.trim() != "--"
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = if (isDark) Color(0xFF131B2E) else Color.White,
-            border = BorderStroke(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0)),
-            shadowElevation = if (isDark) 0.dp else 4.dp
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Row 1: Settings & Security
-                ProfileGroupRow(
-                    icon = Icons.Default.Settings,
-                    iconTint = Color(0xFF7C3AED),
-                    iconBg = if (isDark) Color(0x267C3AED) else Color(0x147C3AED),
-                    title = "Settings & Security",
-                    subtitle = "Theme, profile picture & preferences",
-                    onClick = { showSettingsPage = true }
-                )
-
-                Box(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Academic Advisor (1-tap edit + 1-tap email if configured)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(1.dp)
-                        .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0F000000))
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showAdvisorDialog = true
+                        }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(emeraldAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SupervisorAccount,
+                                contentDescription = null,
+                                tint = emeraldAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "Academic Advisor",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (advNameDisplay != "Not Set") advNameDisplay else "Tap to set faculty advisor",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (hasAdvisorEmail) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f))
+                                    .clickable {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$advEmailDisplay"))
+                                            context.startActivity(intent)
+                                        } catch (e: Exception) {
+                                            ToastHelper.show(context, "No email app found")
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Email,
+                                    contentDescription = "Email Advisor",
+                                    tint = primaryAccent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "Edit Advisor",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(dividerColor))
+
+                // Sync Routine Schedule
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CloudSync,
+                                contentDescription = null,
+                                tint = primaryAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "Sync Routine Schedule",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Fetch latest classes from cloud",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onSyncRoutine()
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = primaryAccent.copy(alpha = if (isDark) 0.18f else 0.1f)
+                    ) {
+                        Text(
+                            text = "Re-Sync",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = primaryAccent,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(dividerColor))
+
+                GlassyActionRow(
+                    icon = Icons.Default.School,
+                    iconTint = primaryAccent,
+                    title = "BUBT Notice Board",
+                    subtitle = "Official university circulars",
+                    onClick = {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bubt.edu.bd/home/all_notices"))
+                            context.startActivity(intent)
+                        } catch (e: Exception) {
+                            ToastHelper.show(context, "Could not open browser")
+                        }
+                    },
+                    isDark = isDark,
+                    trailingIcon = Icons.AutoMirrored.Filled.OpenInNew
                 )
 
-                // Row 4: Logout
-                ProfileGroupRow(
-                    icon = Icons.AutoMirrored.Filled.Logout,
-                    iconTint = Color(0xFFDC2626),
-                    iconBg = if (isDark) Color(0x26DC2626) else Color(0x14DC2626),
-                    title = "Log Out",
-                    subtitle = "Sign out of your student account",
-                    isDanger = true,
-                    onClick = { onLogout() }
-                )
+                Box(modifier = Modifier.fillMaxWidth().padding(start = 48.dp).height(1.dp).background(dividerColor))
+
+                // App Version & Update Check
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            if (isUpdateAvailable) onShowUpdateDialog() else onCheckUpdate()
+                        }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF7C3AED).copy(alpha = if (isDark) 0.2f else 0.1f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = Color(0xFF8B5CF6),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "CRConnect v$versionName",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "BUBT Edition · Tap to check updates",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = if (isUpdateAvailable) {
+                            Color(0xFF6366F1).copy(alpha = if (isDark) 0.22f else 0.12f)
+                        } else {
+                            emeraldAccent.copy(alpha = if (isDark) 0.18f else 0.1f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (isUpdateAvailable) Color(0xFF6366F1).copy(alpha = 0.4f) else emeraldAccent.copy(alpha = 0.35f)
+                        )
+                    ) {
+                        Text(
+                            text = if (isUpdateAvailable) "Update" else "Latest",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isUpdateAvailable) Color(0xFFA5B4FC) else emeraldAccent,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(84.dp))
+        // 5. SESSION (Log Out with confirmation modal)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (isDark) Color(0x1ADC2626) else Color(0x0CDC2626))
+                .border(1.dp, Color(0xFFDC2626).copy(alpha = if (isDark) 0.28f else 0.2f), RoundedCornerShape(20.dp))
+        ) {
+            ProfileGroupRow(
+                icon = Icons.AutoMirrored.Filled.Logout,
+                iconTint = Color(0xFFEF4444),
+                iconBg = Color(0xFFDC2626).copy(alpha = if (isDark) 0.22f else 0.12f),
+                title = "Log Out",
+                subtitle = "Sign out of your student account",
+                isDanger = true,
+                onClick = { onLogout() }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(88.dp))
     }
 }
-
 @Composable
 private fun BentoTileItem(
     modifier: Modifier = Modifier,

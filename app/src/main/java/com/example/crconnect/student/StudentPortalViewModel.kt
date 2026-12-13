@@ -1852,6 +1852,7 @@ class StudentPortalViewModel : ViewModel() {
     fun setThemeMode(context: Context, mode: String) {
         val session = SessionManager(context)
         session.setStudentThemeMode(mode)
+        SessionManager.applyThemeMode(mode)
         _uiState.update { it.copy(themeMode = mode) }
     }
 
