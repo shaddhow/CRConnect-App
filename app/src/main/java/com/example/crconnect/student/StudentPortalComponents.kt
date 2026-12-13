@@ -12,8 +12,16 @@ import com.bumptech.glide.signature.ObjectKey
 import com.example.crconnect.ProfileImageCacheHelper
 import java.io.File
 import androidx.compose.runtime.key
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.*
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.filled.Person
@@ -25,6 +33,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -308,53 +317,59 @@ fun TopHeader(
     val haptic = LocalHapticFeedback.current
     val view = LocalView.current
 
+    val glassCircleBg = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0xE618243D), Color(0xF010182B)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF1F5F9)))
+    }
+    val glassCircleBorder = if (isDark) {
+        Brush.verticalGradient(listOf(Color(0x4794A3B8), Color(0x1A334155)))
+    } else {
+        Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // 1. Menu Button: 44dp x 44dp Rounded Squircle with bespoke staggered lines + unread dot
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            shadowElevation = 0.dp,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                HapticUtils.lightClick(view)
-                onMenuClick()
-            }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(4.5.dp),
-                    horizontalAlignment = Alignment.Start
+        // 1. Frosted Circular Menu Button (matches Bell & Dock glass language)
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(glassCircleBg)
+                .border(1.dp, glassCircleBorder, CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(18.dp)
-                            .height(2.2.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(13.dp)
-                            .height(2.2.dp)
-                            .clip(CircleShape)
-                            .background(if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(18.dp)
-                            .height(2.2.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface)
-                    )
-                }
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    HapticUtils.lightClick(view)
+                    onMenuClick()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalAlignment = Alignment.Start
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(17.dp)
+                        .height(2.2.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurface)
+                )
+                Box(
+                    modifier = Modifier
+                        .width(11.dp)
+                        .height(2.2.dp)
+                        .clip(CircleShape)
+                        .background(if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF))
+                )
             }
         }
 
@@ -483,76 +498,51 @@ fun TopHeader(
 
         Spacer(modifier = Modifier.width(10.dp))
 
-        // 4. Direct Notification Bell Button (1-tap access across all tabs)
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-            shadowElevation = 0.dp,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                HapticUtils.lightClick(view)
-                onNotificationsClick()
-            }
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Notifications,
-                    contentDescription = "Notifications",
-                    tint = if (unreadNotificationCount > 0) {
-                        if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    modifier = Modifier.size(21.dp)
-                )
-                if (unreadNotificationCount > 0) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = (-6).dp, y = 6.dp)
-                            .size(if (unreadNotificationCount > 9) 17.dp else 15.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFEF4444))
-                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 8.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
-
-        if (!isProfileTab) {
-            Spacer(modifier = Modifier.width(8.dp))
-
-            // 5. Power / Sign Out Button: 44dp x 44dp, 24dp ic_power icon
-            Surface(
-                modifier = Modifier.size(44.dp),
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                shadowElevation = 0.dp,
-                onClick = {
+        // 4. Frosted Circular Notification Bell Button (1-tap access across all tabs)
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(glassCircleBg)
+                .border(1.dp, glassCircleBorder, CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     HapticUtils.lightClick(view)
-                    onSignOutClick()
-                }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_power),
-                        contentDescription = "Sign out",
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp)
+                    onNotificationsClick()
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Notifications,
+                contentDescription = "Notifications",
+                tint = if (unreadNotificationCount > 0) {
+                    if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                modifier = Modifier.size(20.dp)
+            )
+            if (unreadNotificationCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-6).dp, y = 6.dp)
+                        .size(if (unreadNotificationCount > 9) 17.dp else 15.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFEF4444))
+                        .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadNotificationCount > 9) "9+" else unreadNotificationCount.toString(),
+                        fontFamily = PlusJakartaSansFontFamily,
+                        fontSize = 8.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1
                     )
                 }
             }
@@ -567,90 +557,172 @@ fun StudentBottomNavigation(
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
-    val navSelectedColor = if (isDark) Color(0xFF3B82F6) else Color(0xFF0066FF)
-    val navUnselectedColor = if (isDark) DarkMutedText else Color(0xFF64748B)
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val borderStrokeColor = MaterialTheme.colorScheme.outline
+    val navUnselectedColor = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
     val view = LocalView.current
     val haptic = LocalHapticFeedback.current
+
+    val items = remember {
+        listOf(
+            Triple("Routine", R.drawable.ic_nav_routine, 0),
+            Triple("Academics", R.drawable.ic_nav_attendance, 1),
+            Triple("Profile", R.drawable.ic_nav_profile, 3)
+        )
+    }
+    val activeSlotIndex = items.indexOfFirst { it.third == selectedTab }.coerceAtLeast(0)
+
+    val dockBgBrush = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(Color(0xF218243D), Color(0xF70E1629))
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(Color(0xFAFFFFFF), Color(0xF5F1F5F9))
+        )
+    }
+
+    val dockBorderBrush = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(Color(0x4794A3B8), Color(0x1A334155))
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1))
+        )
+    }
+
+    val activePillBrush = Brush.linearGradient(
+        colors = listOf(Color(0xFF2563EB), Color(0xFF0066FF))
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Surface(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
+                .height(62.dp)
                 .shadow(
-                    elevation = if (isDark) 0.dp else 10.dp,
-                    shape = RoundedCornerShape(24.dp),
-                    ambientColor = Color(0x1A000000),
-                    spotColor = Color(0x1A000000)
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = surfaceColor,
-            border = BorderStroke(1.dp, borderStrokeColor)
+                    elevation = if (isDark) 18.dp else 14.dp,
+                    shape = RoundedCornerShape(32.dp),
+                    ambientColor = if (isDark) Color(0x99000000) else Color(0x260F172A),
+                    spotColor = if (isDark) Color(0x99000000) else Color(0x260F172A)
+                )
+                .clip(RoundedCornerShape(32.dp))
+                .background(dockBgBrush)
+                .border(
+                    width = 1.dp,
+                    brush = dockBorderBrush,
+                    shape = RoundedCornerShape(32.dp)
+                )
+                .padding(6.dp)
         ) {
-            Row(
+            val slotWidth = maxWidth / items.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * activeSlotIndex,
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = 420f
+                ),
+                label = "dockSlidingPillOffset"
+            )
+
+            // Single continuous GPU-smooth sliding blue pill (zero layout reflow)
+            Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .fillMaxHeight()
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = RoundedCornerShape(26.dp),
+                        ambientColor = Color(0x880066FF),
+                        spotColor = Color(0x880066FF)
+                    )
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(activePillBrush)
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.24f),
+                        shape = RoundedCornerShape(26.dp)
+                    )
+            )
+
+            // Fixed equal-width tab slots (no jumping or reflow)
+            Row(
+                modifier = Modifier.fillMaxSize(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val items = listOf(
-                    Triple("Routine", R.drawable.ic_nav_routine, 0),
-                    Triple("Academics", R.drawable.ic_nav_attendance, 1),
-                    Triple("Profile", R.drawable.ic_nav_profile, 3)
-                )
-
                 items.forEach { (label, iconRes, index) ->
                     val selected = selectedTab == index
-                    val itemColor = if (selected) navSelectedColor else navUnselectedColor
+                    val contentTint by animateColorAsState(
+                        targetValue = if (selected) Color.White else navUnselectedColor,
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                        label = "dockTint_$index"
+                    )
+                    val contentScale by animateFloatAsState(
+                        targetValue = if (selected) 1.03f else 0.96f,
+                        animationSpec = spring(
+                            dampingRatio = 0.82f,
+                            stiffness = 420f
+                        ),
+                        label = "dockScale_$index"
+                    )
 
-                    Column(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(26.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
                             ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                HapticUtils.lightClick(view)
-                                onTabSelected(index)
+                                if (!selected) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    HapticUtils.lightClick(view)
+                                    onTabSelected(index)
+                                }
                             },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box {
+                        Row(
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = contentScale
+                                scaleY = contentScale
+                            },
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             if (index == 1) {
                                 Icon(
                                     imageVector = Icons.Default.School,
                                     contentDescription = label,
-                                    tint = itemColor,
-                                    modifier = Modifier.size(23.dp)
+                                    tint = contentTint,
+                                    modifier = Modifier.size(19.dp)
                                 )
                             } else {
                                 Icon(
                                     painter = painterResource(id = iconRes),
                                     contentDescription = label,
-                                    tint = itemColor,
-                                    modifier = Modifier.size(22.dp)
+                                    tint = contentTint,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
+                            Text(
+                                text = label,
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = contentTint,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = label,
-                            fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = itemColor
-                        )
                     }
                 }
             }

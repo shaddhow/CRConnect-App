@@ -525,54 +525,32 @@ fun AcademicOverviewTab(
                         )
                     }
 
-                    // Title & Dynamic Subtitle
+                    // Title & Dynamic Subtitle (clean 2-line hierarchy, zero wrapping)
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Text(
-                                text = "Enrolled Courses",
-                                fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = accentPurple.copy(alpha = if (isDark) 0.22f else 0.12f),
-                                border = BorderStroke(1.dp, accentPurple.copy(alpha = 0.35f))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(accentLightPurple)
-                                    )
-                                    Text(
-                                        text = "${enrolledCourseList.size} Courses",
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = accentLightPurple
-                                    )
-                                }
-                            }
-                        }
                         Text(
-                            text = if (isEnrolledCoursesExpanded) "Tap to collapse • $totalWeeklyClasses classes/wk" else "Tap to expand details • $totalWeeklyClasses classes/wk",
+                            text = "Enrolled Courses",
                             fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (enrolledCourseList.isEmpty()) {
+                                "No courses added yet"
+                            } else {
+                                "${enrolledCourseList.size} courses · $totalWeeklyClasses classes/wk"
+                            },
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -654,10 +632,12 @@ fun AcademicOverviewTab(
                                 Text(
                                     text = course.code,
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp)
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -670,10 +650,12 @@ fun AcademicOverviewTab(
                                 Text(
                                     text = "+${enrolledCourseList.size - 3} more",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = accentLightPurple,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp)
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -945,10 +927,18 @@ fun AcademicOverviewTab(
                         }
                     }
 
+                    val hasAdvisorAssigned = advNameDisplay != "Not Set"
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF059669).copy(alpha = if (isDark) 0.18f else 0.1f),
-                        border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.3f)),
+                        color = if (hasAdvisorAssigned) {
+                            Color(0xFF059669).copy(alpha = if (isDark) 0.18f else 0.1f)
+                        } else {
+                            Color(0xFF0066FF).copy(alpha = if (isDark) 0.18f else 0.1f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (hasAdvisorAssigned) Color(0xFF059669).copy(alpha = 0.3f) else Color(0xFF0066FF).copy(alpha = 0.3f)
+                        ),
                         modifier = Modifier.clickable { showAdvisorPage = true }
                     ) {
                         Row(
@@ -957,16 +947,16 @@ fun AcademicOverviewTab(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = "● Active",
+                                text = if (hasAdvisorAssigned) "● Active" else "Set Advisor",
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF059669)
+                                color = if (hasAdvisorAssigned) Color(0xFF059669) else Color(0xFF3B82F6)
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = Color(0xFF059669),
+                                tint = if (hasAdvisorAssigned) Color(0xFF059669) else Color(0xFF3B82F6),
                                 modifier = Modifier.size(13.dp)
                             )
                         }
