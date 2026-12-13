@@ -334,10 +334,6 @@ fun StudentPortalScreen(
                                 onUpdateCurrentTerm = { term -> viewModel.updateCurrentTerm(term, context) },
                                 onRefreshHistory = { viewModel.loadAttendanceHistory(context) }
                             )
-                            2 -> ElectionTab(
-                                uiState = uiState,
-                                onCastVote = { candidateId -> viewModel.castVote(candidateId) }
-                            )
                             3 -> ProfileTab(
                                 profile = uiState.profile,
                                 uiState = uiState,
@@ -503,17 +499,9 @@ fun StudentPortalScreen(
 
                     StudentBottomNavigation(
                         selectedTab = uiState.selectedTab,
-                        isGateOpen = uiState.isGateOpen,
                         onTabSelected = { tab ->
                             isNavVisible = true
-                            if (tab == 2 && !uiState.isGateOpen) {
-                                CustomToast.show(context, "Election is currently locked by teacher")
-                            } else {
-                                viewModel.selectTab(tab)
-                            }
-                        },
-                        onLockedTabClicked = {
-                            CustomToast.show(context, "Election is currently locked by teacher")
+                            viewModel.selectTab(tab)
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)

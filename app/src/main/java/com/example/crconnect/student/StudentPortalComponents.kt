@@ -563,9 +563,7 @@ fun TopHeader(
 @Composable
 fun StudentBottomNavigation(
     selectedTab: Int,
-    isGateOpen: Boolean = true,
     onTabSelected: (Int) -> Unit,
-    onLockedTabClicked: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDark = LocalIsDarkTheme.current
@@ -609,9 +607,8 @@ fun StudentBottomNavigation(
                 )
 
                 items.forEach { (label, iconRes, index) ->
-                    val isLocked = (index == 2 && !isGateOpen)
                     val selected = selectedTab == index
-                    val itemColor = if (isLocked) DisabledText else if (selected) navSelectedColor else navUnselectedColor
+                    val itemColor = if (selected) navSelectedColor else navUnselectedColor
 
                     Column(
                         modifier = Modifier
@@ -622,11 +619,7 @@ fun StudentBottomNavigation(
                             ) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 HapticUtils.lightClick(view)
-                                if (isLocked) {
-                                    onLockedTabClicked()
-                                } else {
-                                    onTabSelected(index)
-                                }
+                                onTabSelected(index)
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -646,24 +639,6 @@ fun StudentBottomNavigation(
                                     tint = itemColor,
                                     modifier = Modifier.size(22.dp)
                                 )
-                            }
-                            if (isLocked) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .offset(x = 6.dp, y = (-4).dp)
-                                        .size(14.dp)
-                                        .clip(CircleShape)
-                                        .background(ErrorColor),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Lock,
-                                        contentDescription = "Locked",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(9.dp)
-                                    )
-                                }
                             }
                         }
 

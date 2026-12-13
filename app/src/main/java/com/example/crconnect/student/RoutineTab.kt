@@ -322,27 +322,27 @@ fun RoutineTab(
             .fillMaxSize()
             .background(screenBg)
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. GREETING ROW + ADD CLASS BUTTON
+        // 1. COMPACT GREETING ROW + ADD CLASS BUTTON
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 2.dp),
+                .padding(vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 // Glassy Dynamic Time-of-Day Icon Badge
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(
                             brush = Brush.linearGradient(
                                 colors = if (isDark) {
@@ -361,7 +361,7 @@ fun RoutineTab(
                                     listOf(greetingTheme.borderLightStart, greetingTheme.borderLightEnd)
                                 }
                             ),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(12.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -369,28 +369,32 @@ fun RoutineTab(
                         imageVector = greetingTheme.icon,
                         contentDescription = null,
                         tint = if (isDark) greetingTheme.iconTintDark else greetingTheme.iconTintLight,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
                 // Title & Subtitle (Clean Glassy Aesthetic, No cartoon emojis)
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
                 ) {
                     Text(
                         text = greetingTheme.title,
                         fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 19.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
-                        letterSpacing = (-0.2).sp
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = greetingSubtitle,
                         fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
+                        color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -400,7 +404,7 @@ fun RoutineTab(
             // Modern Quick Add (+) Glass Button
             Box(
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(38.dp)
                     .shadow(
                         elevation = 6.dp,
                         shape = CircleShape,
