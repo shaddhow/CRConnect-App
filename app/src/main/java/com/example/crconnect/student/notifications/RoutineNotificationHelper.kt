@@ -34,6 +34,7 @@ object RoutineNotificationHelper {
     const val EXTRA_DAY_INDEX = "extra_day_index"
     const val EXTRA_REQUEST_CODE = "extra_request_code"
     const val EXTRA_REMINDER_MINS = "extra_reminder_mins"
+    const val EXTRA_REMINDER_NOTE = "extra_reminder_note"
 
     private const val BRIEFING_CODE_BASE = 1000
     private const val CLASS_CODE_BASE = 1100
@@ -120,9 +121,13 @@ object RoutineNotificationHelper {
                 totalScheduled++
             }
 
-            // Schedule individual reminder alarms before each class
+            // Schedule individual reminder alarms before each class (respects per-class override & cancel-today)
             classes.forEach { classModel ->
                 if (classAlarmOffset >= MAX_CLASS_ALARMS) return@forEach
+                if (classModel.isCancelledToday) return@forEach
+                val effectiveReminderMins = resolveEffectiveReminderMinutes(classModel.reminderMinutes, reminderMins)
+                if (effectiveReminderMins <= 0) return@forEach
+
                 val timeParts = parseStartTimeMinutes(classModel.timeSlot)
                 if (timeParts != null) {
                     val (hour, minute) = timeParts
@@ -130,7 +135,7 @@ object RoutineNotificationHelper {
                         targetDayOfWeek = calendarDayOfWeek,
                         hourOfDay = hour,
                         minute = minute,
-                        offsetMinutes = -reminderMins
+                        offsetMinutes = -effectiveReminderMins
                     )
                     val requestCode = CLASS_CODE_BASE + classAlarmOffset++
 
@@ -141,7 +146,8 @@ object RoutineNotificationHelper {
                         putExtra(EXTRA_ROOM, classModel.room)
                         putExtra(EXTRA_DAY_INDEX, dayIndex)
                         putExtra(EXTRA_REQUEST_CODE, requestCode)
-                        putExtra(EXTRA_REMINDER_MINS, reminderMins)
+                        putExtra(EXTRA_REMINDER_MINS, effectiveReminderMins)
+                        putExtra(EXTRA_REMINDER_NOTE, classModel.reminderNote)
                     }
 
                     val pendingIntent = PendingIntent.getBroadcast(
@@ -226,7 +232,8 @@ object RoutineNotificationHelper {
             ACTION_CLASS_REMINDER -> {
                 val timeSlot = firedIntent.getStringExtra(EXTRA_TIME_SLOT) ?: return
                 val timeParts = parseStartTimeMinutes(timeSlot) ?: return
-                val reminderMins = NotificationRepository.getReminderMinutes(context)
+                val extraMins = firedIntent.getIntExtra(EXTRA_REMINDER_MINS, -1)
+                val reminderMins = if (extraMins > 0) extraMins else NotificationRepository.getReminderMinutes(context)
                 computeNextWeeklyTriggerMillis(
                     targetDayOfWeek = calendarDayOfWeek,
                     hourOfDay = timeParts.first,
@@ -280,7 +287,11 @@ object RoutineNotificationHelper {
                             id = "${normDay}_${entry.course}_${entry.startTime}",
                             timeSlot = slot,
                             courseName = courseDisplay,
-                            room = entry.room
+                            room = entry.room,
+                            reminderMinutes = entry.reminderMinutes,
+                            reminderNote = entry.reminderNote.orEmpty(),
+                            classType = entry.classType?.takeIf { it.isNotBlank() } ?: "Theory",
+                            meetingLink = entry.meetingLink.orEmpty()
                         )
                     )
                 }
@@ -378,6 +389,10 @@ object RoutineNotificationHelper {
         }
     }
 
+    internal fun resolveEffectiveReminderMinutes(perClassMinutes: Int?, globalDefaultMinutes: Int): Int {
+        return perClassMinutes ?: globalDefaultMinutes
+    }
+
     internal fun formatReminderTitle(courseName: String, reminderMins: Int): String {
         val cleanCourse = if (courseName.contains("(")) courseName.substringBefore("(").trim() else courseName.trim()
         val mins = reminderMins.coerceAtLeast(1)
@@ -395,16 +410,23 @@ object RoutineNotificationHelper {
         context: Context,
         courseName: String,
         timeSlot: String,
-        room: String
+        room: String,
+        reminderMinsOverride: Int = -1,
+        reminderNote: String = ""
     ) {
         initNotificationChannels(context)
 
-        val reminderMins = NotificationRepository.getReminderMinutes(context)
+        val reminderMins = if (reminderMinsOverride > 0) reminderMinsOverride else NotificationRepository.getReminderMinutes(context)
         val cleanRoom = if (room.startsWith("Room", ignoreCase = true)) room else "Room $room"
         val cleanTime = timeSlot.split("-", "–").firstOrNull()?.trim() ?: timeSlot
+        val cleanNote = reminderNote.trim()
 
         val title = formatReminderTitle(courseName, reminderMins)
-        val body = "Starts at $cleanTime in $cleanRoom. Get ready!"
+        val body = if (cleanNote.isNotBlank()) {
+            "Starts at $cleanTime in $cleanRoom · Note: $cleanNote"
+        } else {
+            "Starts at $cleanTime in $cleanRoom. Get ready!"
+        }
 
         // Save to in-app notification center
         NotificationRepository.saveNotification(

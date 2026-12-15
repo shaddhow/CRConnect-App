@@ -14,7 +14,11 @@ data class ClassEntry(
     val intake: String? = null,
     val section: String? = null,
     val needsReview: Boolean = false,
-    val correctedByOcrFix: Boolean = false
+    val correctedByOcrFix: Boolean = false,
+    val reminderMinutes: Int? = null, // null = global default, 0 = off/muted, >0 = custom minutes
+    val reminderNote: String? = null,
+    val classType: String? = null, // "Theory", "Lab", "Online"
+    val meetingLink: String? = null
 )
 
 fun startMinutes(time: String): Int {

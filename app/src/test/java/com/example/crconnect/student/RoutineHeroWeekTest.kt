@@ -1,6 +1,9 @@
 package com.example.crconnect.student
 
+import com.example.crconnect.student.notifications.RoutineNotificationHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,5 +48,59 @@ class RoutineHeroWeekTest {
     fun heroGradientForVariant_returnsDistinctPaletteForEachAccentColor() {
         val palettes = CardColorVariant.values().map { heroGradientForVariant(it) }.toSet()
         assertEquals(CardColorVariant.values().size, palettes.size)
+    }
+
+    @Test
+    fun findConflictingClass_detectsOverlapAndExcludesSelf() {
+        val c1 = ClassModel(id = "c1", timeSlot = "09:45 AM - 11:15 AM", courseName = "CSE 341 (MJ)", room = "Room 2808")
+        val c2 = ClassModel(id = "c2", timeSlot = "11:15 AM - 12:45 PM", courseName = "CSE 208 (AAG)", room = "Room 2517")
+        val classes = listOf(c1, c2)
+
+        assertNotNull(findConflictingClass(classes, "10:30 AM - 11:30 AM"))
+        assertNull(findConflictingClass(classes, "09:45 AM - 11:15 AM", excludeClassId = "c1"))
+        assertNull(findConflictingClass(classes, "01:15 PM - 02:45 PM"))
+        assertNull(findConflictingClass(classes, "invalid"))
+    }
+
+    @Test
+    fun formatShareText_includesTypeCancelledNoteAndMeetingLink() {
+        val c1 = ClassModel(
+            id = "c1",
+            timeSlot = "11:15 AM - 12:45 PM",
+            courseName = "CSE 208 (AAG)",
+            room = "Room 2517",
+            classType = "Online",
+            meetingLink = "https://meet.google.com/abc-defg-hij",
+            reminderNote = "Bring assignment",
+            isCancelledToday = true
+        )
+        val dayText = formatDayRoutineShareText("Wednesday", listOf(c1))
+        assertTrue(dayText.contains("Wednesday Routine (1 class):"))
+        assertTrue(dayText.contains("[Online]"))
+        assertTrue(dayText.contains("[CANCELLED]"))
+
+        val singleText = formatSingleClassShareText("Wednesday", c1)
+        assertTrue(singleText.contains("Join: https://meet.google.com/abc-defg-hij"))
+        assertTrue(singleText.contains("Note: Bring assignment"))
+        assertTrue(singleText.contains("[CANCELLED TODAY]"))
+    }
+
+    @Test
+    fun resolveEffectiveReminderMinutes_handlesDefaultMuteAndCustom() {
+        assertEquals(15, RoutineNotificationHelper.resolveEffectiveReminderMinutes(null, 15))
+        assertEquals(0, RoutineNotificationHelper.resolveEffectiveReminderMinutes(0, 15))
+        assertEquals(30, RoutineNotificationHelper.resolveEffectiveReminderMinutes(30, 15))
+    }
+
+    @Test
+    fun legacyClassEntryJson_deserializesAndCopiesWithoutNullPointerException() {
+        val legacyJson = """{"day":"WED","course":"CSE 208","faculty":"AAG","room":"2517","startTime":"11:15 AM","endTime":"12:45 PM"}"""
+        val entry = com.google.gson.Gson().fromJson(legacyJson, ClassEntry::class.java)
+        val copied = entry.copy(day = "WED")
+        assertEquals("CSE 208", copied.course)
+        assertNull(copied.reminderMinutes)
+        assertNull(copied.reminderNote)
+        assertNull(copied.classType)
+        assertNull(copied.meetingLink)
     }
 }

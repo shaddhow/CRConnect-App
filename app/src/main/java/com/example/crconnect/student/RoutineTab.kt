@@ -64,6 +64,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -87,6 +88,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
@@ -99,10 +101,14 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.RemoveRedEye
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.WbTwilight
@@ -170,11 +176,13 @@ fun RoutineTab(
     onDaySelected: (Int) -> Unit,
     onOpenAddClass: () -> Unit,
     onCloseAddClass: () -> Unit,
-    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int) -> Unit,
+    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit,
     onOpenEditClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
-    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
     onDeleteSingleClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
     onRevertClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onToggleCancelClassToday: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onDuplicateClassToDay: (classModel: ClassModel, targetDayIndex: Int) -> Unit = { _, _ -> },
     onOpenNoticeSheet: () -> Unit = {},
     onDeleteRoutine: () -> Unit = {},
     onScannedEntriesAdded: (List<ClassEntry>) -> Unit = { _ -> },
@@ -1441,19 +1449,54 @@ fun RoutineTab(
                 )
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (isDark) Color(0x263B82F6) else Color(0x1A3B82F6))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (classesForSelectedDay.isNotEmpty()) "${classesForSelectedDay.size} ${if (classesForSelectedDay.size == 1) "class" else "classes"}" else "No classes",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF3B82F6)
-                )
+                if (classesForSelectedDay.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(if (isDark) Color(0x1F3B82F6) else Color(0x140066FF))
+                            .border(1.dp, if (isDark) Color(0x3360A5FA) else Color(0x280066FF), CircleShape)
+                            .clickable {
+                                val dayFull = getDayFullName(selectedDay.shortName)
+                                val shareText = formatDayRoutineShareText(dayFull, classesForSelectedDay)
+                                try {
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, shareText)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Share $dayFull Routine"))
+                                } catch (_: Exception) {
+                                    onShowToast("Unable to share routine")
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share day routine",
+                            tint = Color(0xFF3B82F6),
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(if (isDark) Color(0x263B82F6) else Color(0x1A3B82F6))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (classesForSelectedDay.isNotEmpty()) "${classesForSelectedDay.size} ${if (classesForSelectedDay.size == 1) "class" else "classes"}" else "No classes",
+                        fontFamily = PlusJakartaSansFontFamily,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF3B82F6)
+                    )
+                }
             }
         }
 
@@ -1552,7 +1595,6 @@ fun RoutineTab(
             sheetState = sheetState,
             containerColor = if (isDark) Color(0xFF0A0E1A) else Color(0xFFF3F6FC),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            windowInsets = WindowInsets(0, 0, 0, 0),
             dragHandle = {
                 Box(
                     modifier = Modifier
@@ -1576,6 +1618,8 @@ fun RoutineTab(
                 onUpdateClass = onUpdateClass,
                 onDeleteSingleClass = onDeleteSingleClass,
                 onRevertClass = onRevertClass,
+                onToggleCancelClassToday = onToggleCancelClassToday,
+                onDuplicateClassToDay = onDuplicateClassToDay,
                 onScanCamera = onScanCameraClick,
                 onChooseGallery = onChooseGalleryClick,
                 onDeleteRoutine = {
@@ -2056,7 +2100,12 @@ private fun TimelineRowItem(
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 17.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540),
+                                color = if (classModel.isCancelledToday) {
+                                    if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+                                } else if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540),
+                                textDecoration = if (classModel.isCancelledToday) {
+                                    androidx.compose.ui.text.style.TextDecoration.LineThrough
+                                } else null,
                                 lineHeight = 22.sp
                             )
                             if (facultyPart.isNotBlank()) {
@@ -2074,6 +2123,42 @@ private fun TimelineRowItem(
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isDark) badgeColor else colorVariant.heroAccentColor
+                                    )
+                                }
+                            }
+                            if (classModel.classType.equals("Lab", ignoreCase = true) || classModel.classType.equals("Online", ignoreCase = true)) {
+                                val isOnline = classModel.classType.equals("Online", ignoreCase = true)
+                                val typeColor = if (isOnline) Color(0xFF0284C7) else Color(0xFF7C3AED)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(typeColor.copy(alpha = if (isDark) 0.22f else 0.12f))
+                                        .border(1.dp, typeColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = classModel.classType,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) typeColor.copy(alpha = 0.95f) else typeColor
+                                    )
+                                }
+                            }
+                            if (classModel.isCancelledToday) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isDark) Color(0x26EF4444) else Color(0x18DC2626))
+                                        .border(1.dp, if (isDark) Color(0x44EF4444) else Color(0x33DC2626), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = "Cancelled",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
                                     )
                                 }
                             }
@@ -2179,10 +2264,83 @@ private fun TimelineRowItem(
                         }
                     }
 
-                    // Attendance Self-Tracking Bar (Refined neutral pills until marked)
+                    // Per-class Reminder Note / Alarm Badge / Online Join Link
+                    val hasOnlineJoin = classModel.classType.equals("Online", ignoreCase = true) &&
+                        classModel.meetingLink.startsWith("https://", ignoreCase = true)
+                    val hasReminderBadge = classModel.reminderMinutes != null || classModel.reminderNote.isNotBlank()
+                    if (hasOnlineJoin || hasReminderBadge) {
+                        val cardContext = LocalContext.current
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 2.dp)
+                        ) {
+                            if (classModel.reminderMinutes != null) {
+                                val isMuted = classModel.reminderMinutes == 0
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(if (isMuted) Color(0x1464748B) else Color(0x160284C7))
+                                        .padding(horizontal = 8.dp, vertical = 2.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isMuted) Icons.Default.NotificationsOff else Icons.Default.Notifications,
+                                        contentDescription = null,
+                                        tint = if (isMuted) Color(0xFF64748B) else Color(0xFF0284C7),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = if (isMuted) "Muted" else "${classModel.reminderMinutes}m alert",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isMuted) Color(0xFF64748B) else Color(0xFF0284C7)
+                                    )
+                                }
+                            }
+                            if (classModel.reminderNote.isNotBlank()) {
+                                Text(
+                                    text = "Note: ${classModel.reminderNote}",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
+                            if (hasOnlineJoin) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color(0xFF0284C7))
+                                        .clickable {
+                                            try {
+                                                cardContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(classModel.meetingLink)))
+                                            } catch (_: Exception) {}
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "Join",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Attendance Self-Tracking Bar (hidden when class is cancelled today)
                     val isAttended = classModel.attendanceState == "attended"
                     val isMissed = classModel.attendanceState == "missed"
 
+                    if (!classModel.isCancelledToday) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
@@ -2285,6 +2443,7 @@ private fun TimelineRowItem(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -2294,6 +2453,46 @@ private fun TimelineRowItem(
 // ══════════════════════════════════════════════════════════════
 // HELPER DATA & FUNCTIONS
 // ══════════════════════════════════════════════════════════════
+internal fun formatDayRoutineShareText(dayName: String, classes: List<ClassModel>): String {
+    if (classes.isEmpty()) return "$dayName Routine: No classes scheduled."
+    val sb = StringBuilder()
+    sb.append("$dayName Routine (${classes.size} ${if (classes.size == 1) "class" else "classes"}):\n")
+    classes.forEachIndexed { idx, cls ->
+        val cleanRoom = extractCleanRoomNumber(cls.room)
+        val statusSuffix = if (cls.isCancelledToday) " [CANCELLED]" else ""
+        val typeSuffix = if (!cls.classType.equals("Theory", ignoreCase = true)) " [${cls.classType}]" else ""
+        sb.append("${idx + 1}. ${cls.courseName}$typeSuffix · ${cls.timeSlot} · Room $cleanRoom$statusSuffix\n")
+    }
+    return sb.toString().trim()
+}
+
+internal fun formatSingleClassShareText(dayName: String, cls: ClassModel): String {
+    val cleanRoom = extractCleanRoomNumber(cls.room)
+    val typeSuffix = if (!cls.classType.equals("Theory", ignoreCase = true)) " (${cls.classType})" else ""
+    val linkPart = if (cls.meetingLink.startsWith("https://", ignoreCase = true)) "\nJoin: ${cls.meetingLink}" else ""
+    val notePart = if (cls.reminderNote.isNotBlank()) "\nNote: ${cls.reminderNote}" else ""
+    val statusPart = if (cls.isCancelledToday) " [CANCELLED TODAY]" else ""
+    return "$dayName Class: ${cls.courseName}$typeSuffix$statusPart\nTime: ${cls.timeSlot}\nRoom: $cleanRoom$notePart$linkPart"
+}
+
+internal fun findConflictingClass(
+    dayClasses: List<ClassModel>,
+    timeSlot: String,
+    excludeClassId: String? = null
+): ClassModel? {
+    val parsedStart = startMinutes(timeSlot)
+    val parsedEnd = endMinutes(timeSlot)
+    if (!(timeSlot.contains("-") || timeSlot.contains("–")) || parsedStart !in 0..1440 || parsedEnd !in 0..1440 || parsedStart >= parsedEnd) {
+        return null
+    }
+    return dayClasses.firstOrNull { existing ->
+        if (excludeClassId != null && existing.id == excludeClassId) return@firstOrNull false
+        val exStart = startMinutes(existing.timeSlot)
+        val exEnd = endMinutes(existing.timeSlot)
+        parsedStart < exEnd && parsedEnd > exStart
+    }
+}
+
 internal fun heroGradientForVariant(variant: CardColorVariant): Triple<Color, Color, Color> {
     return when (variant) {
         CardColorVariant.BLUE -> Triple(Color(0xFF1D4ED8), Color(0xFF3B82F6), Color(0x591D4ED8))
@@ -2855,10 +3054,12 @@ private fun AddClassBottomSheetContent(
     existingClasses: List<ClassModel> = emptyList(),
     classMap: Map<Int, List<ClassModel>> = emptyMap(),
     editingClass: ClassModel? = null,
-    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int) -> Unit,
-    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit,
+    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
     onDeleteSingleClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
     onRevertClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onToggleCancelClassToday: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onDuplicateClassToDay: (classModel: ClassModel, targetDayIndex: Int) -> Unit = { _, _ -> },
     onScanCamera: () -> Unit,
     onChooseGallery: () -> Unit,
     onDeleteRoutine: () -> Unit,
@@ -2910,6 +3111,14 @@ private fun AddClassBottomSheetContent(
     var showSingleDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showDeleteOptionsDialog by remember { mutableStateOf(false) }
     var selectedAccentIndex by remember(editingClass) { mutableStateOf(initialColor.coerceIn(0, 4)) }
+    val initialReminderMinutes = remember(editingClass) { editingClass?.reminderMinutes }
+    val initialReminderNote = remember(editingClass) { editingClass?.reminderNote ?: "" }
+    val initialClassType = remember(editingClass) { editingClass?.classType?.ifBlank { "Theory" } ?: "Theory" }
+    val initialMeetingLink = remember(editingClass) { editingClass?.meetingLink ?: "" }
+    var reminderMinutes by remember(editingClass) { mutableStateOf(initialReminderMinutes) }
+    var reminderNote by remember(editingClass) { mutableStateOf(initialReminderNote) }
+    var classType by remember(editingClass) { mutableStateOf(initialClassType) }
+    var meetingLink by remember(editingClass) { mutableStateOf(initialMeetingLink) }
     val sheetScrollState = rememberScrollState()
     val isDark = LocalIsDarkTheme.current
 
@@ -3217,6 +3426,7 @@ private fun AddClassBottomSheetContent(
             .animateContentSize()
             .verticalScroll(sheetScrollState)
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -3927,6 +4137,265 @@ private fun AddClassBottomSheetContent(
                         )
                     }
 
+                    // 6b. Class Type Selector (Theory / Lab / Online) + Online Link
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Class Type",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("Theory", "Lab", "Online").forEach { typeOpt ->
+                                val isSel = classType.equals(typeOpt, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF131B2E) else Color.White
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            classType = typeOpt
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = typeOpt,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        if (classType.equals("Online", ignoreCase = true)) {
+                            ModernSheetInputField(
+                                value = meetingLink,
+                                onValueChange = { meetingLink = it },
+                                label = "Online Class Link (Meet / Zoom)",
+                                placeholder = "https://meet.google.com/...",
+                                icon = Icons.Default.Link,
+                                accentColor = currentPalette.first(),
+                                isDark = isDark,
+                                imeAction = ImeAction.Done,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    // 6c. Per-Class Alarm Reminder Chips + Optional Note
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Class Alarm Reminder",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val reminderOptions: List<Pair<String, Int?>> = listOf(
+                            "Default" to null,
+                            "Off" to 0,
+                            "5m" to 5,
+                            "10m" to 10,
+                            "15m" to 15,
+                            "30m" to 30
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            reminderOptions.forEach { (label, minsVal) ->
+                                val isSel = reminderMinutes == minsVal
+                                Box(
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF131B2E) else Color.White
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            reminderMinutes = minsVal
+                                        }
+                                        .padding(horizontal = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        ModernSheetInputField(
+                            value = reminderNote,
+                            onValueChange = { reminderNote = it },
+                            label = "Alarm Note (Optional)",
+                            placeholder = "e.g. Quiz, bring lab coat",
+                            icon = Icons.Default.Notifications,
+                            accentColor = currentPalette.first(),
+                            isDark = isDark,
+                            imeAction = ImeAction.Done,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    // 6d. Edit-Mode Quick Actions: Cancel Only Today, Share Class, Copy to Another Day
+                    if (isEditing && editingClass != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val isCancelled = editingClass.isCancelledToday
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isCancelled) Color(0x1810B981) else Color(0x14EF4444),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isCancelled) Color(0x4010B981) else Color(0x38EF4444)
+                                ),
+                                onClick = { onToggleCancelClassToday(editingClass, selectedDayIndex) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isCancelled) Icons.Default.Refresh else Icons.Default.Block,
+                                        contentDescription = null,
+                                        tint = if (isCancelled) Color(0xFF059669) else Color(0xFFDC2626),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isCancelled) "Restore Today" else "Cancel Today",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCancelled) Color(0xFF059669) else Color(0xFFDC2626)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isDark) Color(0x1F3B82F6) else Color(0x120066FF),
+                                border = BorderStroke(1.dp, if (isDark) Color(0x3360A5FA) else Color(0x280066FF)),
+                                onClick = {
+                                    val shareText = formatSingleClassShareText(selectedDayName, editingClass)
+                                    try {
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share Class"))
+                                    } catch (_: Exception) {
+                                        onShowToast("Unable to share class")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = null,
+                                        tint = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Share Class",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (scheduleDays.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Copy to Another Day",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    scheduleDays.filter { it.dayIndex != selectedDayIndex }.forEach { dayOpt ->
+                                        Box(
+                                            modifier = Modifier
+                                                .height(32.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isDark) Color(0xFF131B2E) else Color.White)
+                                                .border(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onDuplicateClassToDay(editingClass, dayOpt.dayIndex)
+                                                }
+                                                .padding(horizontal = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "+ ${dayOpt.shortName}",
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 7. Conflict Detection & No-Change Check
                     val effectiveSlot = timeSlot.ifBlank {
                         if (isEditing && editingClass != null) editingClass.timeSlot else "08:15 AM - 09:45 AM"
@@ -3938,14 +4407,11 @@ private fun AddClassBottomSheetContent(
 
                     val conflictingClass = remember(classMap, selectedDayIndex, effectiveSlot, editingClass?.id, isTimeValid) {
                         if (!isTimeValid) null
-                        else {
-                            (classMap[selectedDayIndex] ?: emptyList()).firstOrNull { existing ->
-                                if (editingClass != null && existing.id == editingClass.id) return@firstOrNull false
-                                val exStart = startMinutes(existing.timeSlot)
-                                val exEnd = endMinutes(existing.timeSlot)
-                                parsedStart < exEnd && parsedEnd > exStart
-                            }
-                        }
+                        else findConflictingClass(
+                            dayClasses = classMap[selectedDayIndex] ?: emptyList(),
+                            timeSlot = effectiveSlot,
+                            excludeClassId = editingClass?.id
+                        )
                     }
 
                     val hasChanges = if (!isEditing) {
@@ -3956,7 +4422,11 @@ private fun AddClassBottomSheetContent(
                             faculty.trim() != initialFaculty ||
                             timeSlot.trim() != initialTime ||
                             room.trim() != initialRoom ||
-                            selectedAccentIndex != initialColor
+                            selectedAccentIndex != initialColor ||
+                            reminderMinutes != initialReminderMinutes ||
+                            reminderNote.trim() != initialReminderNote ||
+                            classType != initialClassType ||
+                            meetingLink.trim() != initialMeetingLink
                     }
 
                     if (timeFormatError != null) {
@@ -4099,14 +4569,22 @@ private fun AddClassBottomSheetContent(
                                             room.ifBlank { editingClass.room },
                                             selectedDayIndex,
                                             selectedAccentIndex,
-                                            isRescheduleMode
+                                            isRescheduleMode,
+                                            reminderMinutes,
+                                            reminderNote.trim(),
+                                            classType,
+                                            meetingLink.trim()
                                         )
                                     } else {
                                         onAddClass(
                                             fullDisplay,
                                             effectiveSlot,
                                             room.ifBlank { "Room TBA" },
-                                            selectedAccentIndex
+                                            selectedAccentIndex,
+                                            reminderMinutes,
+                                            reminderNote.trim(),
+                                            classType,
+                                            meetingLink.trim()
                                         )
                                     }
                                 }
@@ -5119,9 +5597,9 @@ fun RoutineTabPreview() {
                 onDaySelected = {},
                 onOpenAddClass = {},
                 onCloseAddClass = {},
-                onAddClass = { _, _, _, _ -> },
+                onAddClass = { _, _, _, _, _, _, _, _ -> },
                 onOpenEditClass = { _, _ -> },
-                onUpdateClass = { _, _, _, _, _, _, _ -> },
+                onUpdateClass = { _, _, _, _, _, _, _, _, _, _, _ -> },
                 onDeleteSingleClass = { _, _ -> },
                 onShowToast = {}
             )

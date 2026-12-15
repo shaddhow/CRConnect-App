@@ -17,12 +17,16 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                 val courseName = intent.getStringExtra(RoutineNotificationHelper.EXTRA_COURSE_NAME) ?: "Upcoming Class"
                 val timeSlot = intent.getStringExtra(RoutineNotificationHelper.EXTRA_TIME_SLOT) ?: "Upcoming"
                 val room = intent.getStringExtra(RoutineNotificationHelper.EXTRA_ROOM) ?: "TBA"
+                val reminderMins = intent.getIntExtra(RoutineNotificationHelper.EXTRA_REMINDER_MINS, -1)
+                val reminderNote = intent.getStringExtra(RoutineNotificationHelper.EXTRA_REMINDER_NOTE) ?: ""
 
                 RoutineNotificationHelper.showClassReminderNotification(
                     context = context,
                     courseName = courseName,
                     timeSlot = timeSlot,
-                    room = room
+                    room = room,
+                    reminderMinsOverride = reminderMins,
+                    reminderNote = reminderNote
                 )
                 RoutineNotificationHelper.rescheduleAlarmForNextWeek(context, intent)
             }

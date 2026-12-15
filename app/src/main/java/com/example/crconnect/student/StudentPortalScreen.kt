@@ -323,10 +323,20 @@ fun StudentPortalScreen(
                                     viewModel.openEditClassSheet(classModel, dayIndex)
                                 },
                                 onCloseAddClass = { viewModel.closeAddClassSheet() },
-                                onAddClass = { course, time, room, colorIndex ->
-                                    viewModel.addClass(course, time, room, colorIndex, context)
+                                onAddClass = { course, time, room, colorIndex, reminderMins, reminderNote, classType, meetingLink ->
+                                    viewModel.addClass(
+                                        courseName = course,
+                                        timeSlot = time,
+                                        room = room,
+                                        colorIndex = colorIndex,
+                                        context = context,
+                                        reminderMinutes = reminderMins,
+                                        reminderNote = reminderNote,
+                                        classType = classType,
+                                        meetingLink = meetingLink
+                                    )
                                 },
-                                onUpdateClass = { originalClass, course, time, room, targetDayIndex, colorIndex, isReschedule ->
+                                onUpdateClass = { originalClass, course, time, room, targetDayIndex, colorIndex, isReschedule, reminderMins, reminderNote, classType, meetingLink ->
                                     viewModel.updateClass(
                                         originalClass = originalClass,
                                         originalDayIndex = uiState.editingClassDayIndex ?: uiState.selectedDayIndex,
@@ -336,8 +346,18 @@ fun StudentPortalScreen(
                                         targetDayIndex = targetDayIndex,
                                         colorIndex = colorIndex,
                                         isReschedule = isReschedule,
-                                        context = context
+                                        context = context,
+                                        reminderMinutes = reminderMins,
+                                        reminderNote = reminderNote,
+                                        classType = classType,
+                                        meetingLink = meetingLink
                                     )
+                                },
+                                onToggleCancelClassToday = { classModel, dayIndex ->
+                                    viewModel.toggleCancelClassToday(classModel, dayIndex, context)
+                                },
+                                onDuplicateClassToDay = { classModel, targetDayIndex ->
+                                    viewModel.duplicateClassToDay(classModel, targetDayIndex, context)
                                 },
                                 onDeleteSingleClass = { classModel, dayIndex ->
                                     viewModel.deleteSingleClass(classModel, dayIndex, context)

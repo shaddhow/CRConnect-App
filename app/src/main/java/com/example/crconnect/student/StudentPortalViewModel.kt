@@ -231,7 +231,10 @@ class StudentPortalViewModel : ViewModel() {
             val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
             val loadedMap = mutableMapOf<Int, MutableList<ClassModel>>()
 
-            val attendanceMap = context?.let { RoutineRepository(it).getWeeklyAttendanceMap() } ?: emptyMap()
+            val repo = context?.let { RoutineRepository(it) }
+            val attendanceMap = repo?.getWeeklyAttendanceMap() ?: emptyMap()
+            val cancelledTodayIds = repo?.getCancelledClassIdsForToday() ?: emptySet()
+            val todayIdx = getTodayDayIndex()
 
             for (entry in entries) {
                 val normDay = when {
@@ -255,14 +258,19 @@ class StudentPortalViewModel : ViewModel() {
                 val roomDisplay = if (entry.room.startsWith("Room") || entry.room.startsWith("TBA")) entry.room else "Room ${entry.room}"
                 val classId = "${entry.day}_${entry.course}_${entry.startTime}"
 
-                val savedColor = context?.let { RoutineRepository(it).getClassAccentColor(classId, courseDisplay) }
+                val savedColor = repo?.getClassAccentColor(classId, courseDisplay)
                 val classModel = ClassModel(
                     id = classId,
                     timeSlot = timeSlot,
                     courseName = courseDisplay,
                     room = roomDisplay,
                     attendanceState = attendanceMap[classId],
-                    colorIndex = savedColor
+                    colorIndex = savedColor,
+                    reminderMinutes = entry.reminderMinutes,
+                    reminderNote = entry.reminderNote.orEmpty(),
+                    classType = entry.classType?.takeIf { it.isNotBlank() } ?: "Theory",
+                    meetingLink = entry.meetingLink.orEmpty(),
+                    isCancelledToday = (targetIdx == todayIdx && cancelledTodayIds.contains(classId))
                 )
                 val currentList = loadedMap.getOrPut(targetIdx) { mutableListOf() }
                 if (!currentList.any { it.courseName == classModel.courseName && it.timeSlot == classModel.timeSlot }) {
@@ -1247,7 +1255,17 @@ class StudentPortalViewModel : ViewModel() {
         }
     }
 
-    fun addClass(courseName: String, timeSlot: String, room: String, colorIndex: Int = 0, context: Context? = null) {
+    fun addClass(
+        courseName: String,
+        timeSlot: String,
+        room: String,
+        colorIndex: Int = 0,
+        context: Context? = null,
+        reminderMinutes: Int? = null,
+        reminderNote: String = "",
+        classType: String = "Theory",
+        meetingLink: String = ""
+    ) {
         val currentDayIndex = _uiState.value.selectedDayIndex
         val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
         val dayStr = daysList.getOrElse(currentDayIndex) { "SAT" }
@@ -1259,6 +1277,9 @@ class StudentPortalViewModel : ViewModel() {
         val startStr = timeParts.firstOrNull() ?: "08:15 AM"
         val endStr = if (timeParts.size > 1) timeParts[1] else "09:45 AM"
         val newClassId = "${dayStr}_${cleanCourse}_${startStr}"
+        val cleanType = classType.ifBlank { "Theory" }
+        val cleanNote = reminderNote.trim()
+        val cleanLink = meetingLink.trim()
 
         _uiState.update { currentState ->
             val currentClasses = currentState.classMap[currentDayIndex] ?: emptyList()
@@ -1267,7 +1288,11 @@ class StudentPortalViewModel : ViewModel() {
                 timeSlot = normalizedSlot,
                 courseName = courseName,
                 room = room.ifBlank { "Room TBA" },
-                colorIndex = colorIndex
+                colorIndex = colorIndex,
+                reminderMinutes = reminderMinutes,
+                reminderNote = cleanNote,
+                classType = cleanType,
+                meetingLink = cleanLink
             )
             val updatedClassList = (currentClasses + newClass).sortedBy { startMinutes(it.timeSlot) }
             val updatedClassMap = currentState.classMap.toMutableMap().apply {
@@ -1299,7 +1324,11 @@ class StudentPortalViewModel : ViewModel() {
                 faculty = cleanFaculty.ifBlank { "TBA" },
                 room = room.removePrefix("Room").trim().ifBlank { "TBA" },
                 startTime = startStr,
-                endTime = endStr
+                endTime = endStr,
+                reminderMinutes = reminderMinutes,
+                reminderNote = cleanNote,
+                classType = cleanType,
+                meetingLink = cleanLink
             )
             repo.replaceClassEntries(repo.getClassEntries() + newEntry)
             RoutineNotificationHelper.scheduleAllRoutines(ctx, _uiState.value.classMap)
@@ -1315,18 +1344,29 @@ class StudentPortalViewModel : ViewModel() {
         targetDayIndex: Int,
         colorIndex: Int = 0,
         isReschedule: Boolean = false,
-        context: Context? = null
+        context: Context? = null,
+        reminderMinutes: Int? = originalClass.reminderMinutes,
+        reminderNote: String = originalClass.reminderNote,
+        classType: String = originalClass.classType,
+        meetingLink: String = originalClass.meetingLink
     ) {
         val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
         val oldDayStr = daysList.getOrElse(originalDayIndex) { "SAT" }
         val newDayStr = daysList.getOrElse(targetDayIndex) { oldDayStr }
+        val cleanType = classType.ifBlank { "Theory" }
+        val cleanNote = reminderNote.trim()
+        val cleanLink = meetingLink.trim()
 
         val updatedClass = originalClass.copy(
             courseName = updatedCourseName,
             timeSlot = updatedTimeSlot.ifBlank { originalClass.timeSlot },
             room = updatedRoom.ifBlank { originalClass.room },
             colorIndex = colorIndex,
-            isRescheduled = isReschedule
+            isRescheduled = isReschedule,
+            reminderMinutes = reminderMinutes,
+            reminderNote = cleanNote,
+            classType = cleanType,
+            meetingLink = cleanLink
         )
 
         _uiState.update { currentState ->
@@ -1403,7 +1443,11 @@ class StudentPortalViewModel : ViewModel() {
                 faculty = newFaculty.ifBlank { "TBA" },
                 room = updatedRoom.removePrefix("Room").trim().ifBlank { "TBA" },
                 startTime = newStart,
-                endTime = newEnd
+                endTime = newEnd,
+                reminderMinutes = reminderMinutes,
+                reminderNote = cleanNote,
+                classType = cleanType,
+                meetingLink = cleanLink
             )
 
             repo.updateClassEntry(
@@ -1417,6 +1461,94 @@ class StudentPortalViewModel : ViewModel() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    fun toggleCancelClassToday(classModel: ClassModel, dayIndex: Int, context: Context) {
+        val repo = RoutineRepository(context)
+        val nowCancelled = repo.toggleCancelledForToday(classModel.id)
+
+        _uiState.update { currentState ->
+            val mutableMap = currentState.classMap.mapValues { it.value.toMutableList() }.toMutableMap()
+            val list = mutableMap[dayIndex] ?: mutableListOf()
+            val idx = list.indexOfFirst { it.id == classModel.id }
+            if (idx != -1) {
+                list[idx] = list[idx].copy(isCancelledToday = nowCancelled)
+                mutableMap[dayIndex] = list
+            }
+            currentState.copy(
+                classMap = mutableMap,
+                isAddClassSheetOpen = false,
+                editingClass = null,
+                editingClassDayIndex = null,
+                snackbarMessage = if (nowCancelled) "Marked cancelled for today" else "Class restored for today"
+            )
+        }
+
+        RoutineNotificationHelper.scheduleAllRoutines(context, _uiState.value.classMap)
+    }
+
+    fun duplicateClassToDay(classModel: ClassModel, targetDayIndex: Int, context: Context) {
+        val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
+        val dayDisplayNames = listOf("Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+        val targetDayStr = daysList.getOrElse(targetDayIndex) { return }
+        val targetDayName = dayDisplayNames.getOrElse(targetDayIndex) { targetDayStr }
+
+        val hasParen = classModel.courseName.contains("(") && classModel.courseName.contains(")")
+        val cleanCourse = if (hasParen) classModel.courseName.substringBefore("(").trim() else classModel.courseName.trim()
+        val cleanFaculty = if (hasParen) classModel.courseName.substringAfter("(").substringBefore(")").trim() else "TBA"
+        val timeParts = classModel.timeSlot.split("-", "–").map { it.trim() }
+        val startStr = timeParts.firstOrNull() ?: "08:15 AM"
+        val endStr = if (timeParts.size > 1) timeParts[1] else "09:45 AM"
+        val newClassId = "${targetDayStr}_${cleanCourse}_${startStr}"
+
+        val copiedClass = classModel.copy(
+            id = newClassId,
+            attendanceState = null,
+            isRescheduled = false,
+            isCancelledToday = false
+        )
+
+        _uiState.update { currentState ->
+            val mutableMap = currentState.classMap.mapValues { it.value.toMutableList() }.toMutableMap()
+            val list = mutableMap[targetDayIndex] ?: mutableListOf()
+            if (list.any { it.courseName == copiedClass.courseName && it.timeSlot == copiedClass.timeSlot }) {
+                return@update currentState.copy(snackbarMessage = "Already exists on $targetDayName")
+            }
+            list.add(copiedClass)
+            list.sortBy { startMinutes(it.timeSlot) }
+            mutableMap[targetDayIndex] = list
+
+            val updatedDays = currentState.scheduleDays.map { day ->
+                if (day.dayIndex == targetDayIndex) day.copy(hasClasses = true) else day
+            }
+            currentState.copy(
+                classMap = mutableMap,
+                scheduleDays = updatedDays,
+                snackbarMessage = "Copied to $targetDayName"
+            )
+        }
+
+        try {
+            val repo = RoutineRepository(context)
+            classModel.colorIndex?.let { repo.saveClassAccentColor(newClassId, classModel.courseName, it) }
+            val newEntry = ClassEntry(
+                day = targetDayStr,
+                course = cleanCourse,
+                faculty = cleanFaculty.ifBlank { "TBA" },
+                room = classModel.room.removePrefix("Room").trim().ifBlank { "TBA" },
+                startTime = startStr,
+                endTime = endStr,
+                reminderMinutes = classModel.reminderMinutes,
+                reminderNote = classModel.reminderNote,
+                classType = classModel.classType,
+                meetingLink = classModel.meetingLink
+            )
+            val existing = repo.getClassEntries()
+            if (existing.none { it.day.equals(targetDayStr, ignoreCase = true) && it.course == newEntry.course && it.startTime == newEntry.startTime }) {
+                repo.replaceClassEntries(existing + newEntry)
+            }
+            RoutineNotificationHelper.scheduleAllRoutines(context, _uiState.value.classMap)
+        } catch (_: Exception) {}
     }
 
     fun revertRescheduledClass(

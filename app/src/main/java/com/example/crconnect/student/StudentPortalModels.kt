@@ -30,7 +30,12 @@ data class ClassModel(
     val room: String,
     val attendanceState: String? = null,
     val colorIndex: Int? = null,
-    val isRescheduled: Boolean = false
+    val isRescheduled: Boolean = false,
+    val reminderMinutes: Int? = null,
+    val reminderNote: String = "",
+    val classType: String = "Theory",
+    val meetingLink: String = "",
+    val isCancelledToday: Boolean = false
 )
 
 enum class ClassTimingStatus {

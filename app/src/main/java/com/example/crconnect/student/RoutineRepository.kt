@@ -508,6 +508,31 @@ class RoutineRepository(private val context: Context) {
         return null
     }
 
+    private fun todayDateKey(): String {
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Calendar.getInstance().time)
+    }
+
+    fun getCancelledClassIdsForToday(): Set<String> {
+        val uid = getAuthenticatedOrSessionUid()
+        val key = "${KEY_CANCELLED_TODAY_PREFIX}${uid}_${todayDateKey()}"
+        return prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet()
+    }
+
+    fun toggleCancelledForToday(classId: String): Boolean {
+        val uid = getAuthenticatedOrSessionUid()
+        val key = "${KEY_CANCELLED_TODAY_PREFIX}${uid}_${todayDateKey()}"
+        val current = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val nowCancelled = if (current.contains(classId)) {
+            current.remove(classId)
+            false
+        } else {
+            current.add(classId)
+            true
+        }
+        prefs.edit().putStringSet(key, current).apply()
+        return nowCancelled
+    }
+
     companion object {
         private const val PREF_NAME = "crconnect_routine_preferences"
         private const val KEY_ENTRIES_JSON = "key_parsed_class_entries"
@@ -519,6 +544,7 @@ class RoutineRepository(private val context: Context) {
         private const val KEY_CURRENT_WEEK_STATS_PREFIX = "key_current_week_stats_"
         private const val KEY_CLASS_COLOR_PREFIX = "key_class_color_"
         private const val KEY_COURSE_COLOR_PREFIX = "key_course_color_"
+        private const val KEY_CANCELLED_TODAY_PREFIX = "key_cancelled_today_"
 
         internal fun weekKeySortOrder(weekKey: String): Int {
             val parts = weekKey.split("_W", "_w")
