@@ -468,14 +468,29 @@ fun TopHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             } else {
+                val rawHeaderName = name.ifBlank { displayTitle }.trim()
+                val formattedHeaderName = remember(rawHeaderName) {
+                    val cleaned = rawHeaderName.replace(Regex("\\s*-\\s*"), "-")
+                    if (cleaned == cleaned.uppercase(java.util.Locale.ROOT) && cleaned.any { it.isLetter() }) {
+                        cleaned.lowercase(java.util.Locale.ROOT).split(" ").joinToString(" ") { word ->
+                            word.split("-").joinToString("-") { part ->
+                                part.replaceFirstChar { ch ->
+                                    if (ch.isLowerCase()) ch.titlecase(java.util.Locale.ROOT) else ch.toString()
+                                }
+                            }
+                        }
+                    } else {
+                        cleaned
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = name.ifBlank { displayTitle },
+                        text = formattedHeaderName,
                         fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -487,8 +502,8 @@ fun TopHeader(
                 Text(
                     text = displayDepartment,
                     fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

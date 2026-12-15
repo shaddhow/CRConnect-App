@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.example.crconnect.R
 
 // Color Tokens
-val Primary = Color(0xFF0062FF)
+val Primary = Color(0xFF0066FF)
 val PrimaryPressed = Color(0xFF0052CC)
 val TintLightBlue = Color(0xFFEBF3FF)
 val TintLightBlueBorder = Color(0xFFBFD7FF)
@@ -166,9 +166,10 @@ fun getPortalGradient(darkTheme: Boolean): Brush {
     } else {
         Brush.verticalGradient(
             colors = listOf(
-                Color(0xFFE0F2FE), // Soft Sky Blue tint
-                Color(0xFFF0F9FF), // Very light soft blue
-                Color(0xFFF8FAFC)  // Clean off-white surface
+                Color(0xFFC8E9FF), // Crisp Sky Blue top matching Login/Splash
+                Color(0xFFE3F4FF), // Soft Sky Blue mid
+                Color(0xFFF1F8FF), // Airy Ice Blue lower-mid
+                Color(0xFFF8FBFF)  // Clean Sky-tinted off-white bottom
             )
         )
     }

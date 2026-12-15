@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -194,6 +195,41 @@ fun StudentPortalScreen(
             .fillMaxSize()
             .background(brush = portalGradient)
     ) {
+        if (!isDark) {
+            // Login-matched ambient sky-blue decorative glows
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 70.dp, y = (-50).dp)
+                    .size(260.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0x280284C7),
+                                Color(0x1038BDF8),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = (-85).dp, y = (-60).dp)
+                    .size(240.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0x200066FF),
+                                Color(0x0C38BDF8),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+            )
+        }
         ModalNavigationDrawer(
             drawerState = drawerState,
             scrimColor = Color(0x660F172A),
