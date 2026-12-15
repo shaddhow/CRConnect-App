@@ -351,8 +351,14 @@ fun ProfileTab(
             confirmText = "Save Advisor",
             confirmGradient = listOf(Color(0xFF059669), Color(0xFF047857)),
             onConfirm = {
-                if (advisorNameInput.isNotBlank()) {
-                    onUpdateAdvisorInfo(advisorNameInput.trim(), advisorEmailInput.trim())
+                val cleanName = advisorNameInput.trim()
+                val cleanEmail = advisorEmailInput.trim()
+                if (cleanName.isBlank()) {
+                    ToastHelper.show(context, "Please enter advisor name")
+                } else if (cleanEmail.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                    ToastHelper.show(context, "Please enter a valid email address")
+                } else {
+                    onUpdateAdvisorInfo(cleanName, cleanEmail)
                     showAdvisorDialog = false
                 }
             }

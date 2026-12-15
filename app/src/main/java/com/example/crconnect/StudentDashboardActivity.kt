@@ -55,8 +55,6 @@ class StudentDashboardActivity : FragmentActivity() {
         )
         super.onCreate(savedInstanceState)
 
-        viewModel.initSession(this)
-
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -82,11 +80,23 @@ class StudentDashboardActivity : FragmentActivity() {
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
-                CustomToast.show(this@StudentDashboardActivity, "Authentication required: $errString")
-                if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON || errorCode == BiometricPrompt.ERROR_USER_CANCELED) {
-                    finish()
-                } else {
-                    checkBiometricLock()
+                when (errorCode) {
+                    BiometricPrompt.ERROR_NO_BIOMETRICS,
+                    BiometricPrompt.ERROR_HW_NOT_PRESENT,
+                    BiometricPrompt.ERROR_HW_UNAVAILABLE -> {
+                        SessionManager(this@StudentDashboardActivity).setBiometricLockEnabled(false)
+                        CustomToast.show(this@StudentDashboardActivity, "Biometric unavailable; lock disabled.")
+                        loadDashboardContent()
+                    }
+                    BiometricPrompt.ERROR_NEGATIVE_BUTTON,
+                    BiometricPrompt.ERROR_USER_CANCELED,
+                    BiometricPrompt.ERROR_CANCELED -> {
+                        finish()
+                    }
+                    else -> {
+                        CustomToast.show(this@StudentDashboardActivity, "Authentication failed: $errString")
+                        finish()
+                    }
                 }
             }
 
@@ -118,6 +128,7 @@ class StudentDashboardActivity : FragmentActivity() {
     }
 
     private fun loadDashboardContent() {
+        viewModel.initSession(this)
         checkAndRequestNotificationPermission()
         setContent {
             val uiState by viewModel.uiState.collectAsState()
@@ -146,7 +157,7 @@ class StudentDashboardActivity : FragmentActivity() {
                             "Logout"
                         ) {
                             val sessionManager = SessionManager(this@StudentDashboardActivity)
-                            FcmTopicHelper.unsubscribeStudent(sessionManager.userDept, sessionManager.userSection)
+                            viewModel.cleanupForLogout(this@StudentDashboardActivity)
                             sessionManager.logoutUser()
                             FirebaseAuth.getInstance().signOut()
                             val intent = Intent(this@StudentDashboardActivity, MainActivity::class.java)

@@ -63,13 +63,14 @@ fun AcademicOverviewTab(
     var showSectionDialog by remember { mutableStateOf(false) }
     var showCgpaDialog by remember { mutableStateOf(false) }
     var showAdvisorPage by remember { mutableStateOf(false) }
+    var showAdvisorEditDialog by remember { mutableStateOf(false) }
     var showAttendanceSubPage by remember { mutableStateOf(false) }
 
     // Dialog Input states
     var newCourseCodeInput by remember { mutableStateOf("") }
     var newCourseFacultyInput by remember { mutableStateOf("") }
     var cgpaInput by remember(profile.cgpa) { mutableStateOf(profile.cgpa.ifBlank { "3.30" }) }
-    var intakeInput by remember(profile.intake) { mutableStateOf(profile.intake.ifBlank { "55" }) }
+    val fixedIntakeDisplay = profile.intake.ifBlank { "--" }
     var sectionInput by remember(profile.section) { mutableStateOf(profile.section.ifBlank { "6" }) }
     var advisorNameInput by remember(profile.advisorName) { mutableStateOf(if (profile.advisorName.isNotBlank() && profile.advisorName != "--") profile.advisorName else "") }
     var advisorEmailInput by remember(profile.advisorEmail) { mutableStateOf(if (profile.advisorEmail.isNotBlank() && profile.advisorEmail != "--") profile.advisorEmail else "") }
@@ -951,7 +952,13 @@ fun AcademicOverviewTab(
                             1.dp,
                             if (hasAdvisorAssigned) Color(0xFF059669).copy(alpha = 0.3f) else Color(0xFF0066FF).copy(alpha = 0.3f)
                         ),
-                        modifier = Modifier.clickable { showAdvisorPage = true }
+                        modifier = Modifier.clickable {
+                            if (hasAdvisorAssigned) {
+                                showAdvisorPage = true
+                            } else {
+                                showAdvisorEditDialog = true
+                            }
+                        }
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -983,7 +990,7 @@ fun AcademicOverviewTab(
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showAdvisorPage = true
+                                showAdvisorEditDialog = true
                             },
                         shape = RoundedCornerShape(14.dp),
                         color = if (isDark) Color(0x143B82F6) else Color(0x0D0066FF),
@@ -1142,7 +1149,7 @@ fun AcademicOverviewTab(
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clickable { showAdvisorPage = true },
+                                        .clickable { showAdvisorEditDialog = true },
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (isDark) Color(0x1AFFFFFF) else Color(0xFFE2E8F0),
                                     border = BorderStroke(1.dp, if (isDark) Color(0x28FFFFFF) else Color(0xFFCBD5E1))
@@ -1395,13 +1402,13 @@ fun AcademicOverviewTab(
             icon = Icons.Default.Badge,
             iconTint = Color(0xFF0066FF),
             iconBg = if (isDark) Color(0x260066FF) else Color(0x180066FF),
-            title = "Update Section & Intake",
-            subtitle = "Keep your class routine synchronized",
+            title = "Update Section",
+            subtitle = "Intake is fixed from registration/scan",
             isDark = isDark,
-            confirmText = "Save Details",
+            confirmText = "Save Section",
             confirmGradient = listOf(Color(0xFF0066FF), Color(0xFF0052CC)),
             onConfirm = {
-                if (intakeInput.isNotBlank() && sectionInput.isNotBlank()) {
+                if (sectionInput.isNotBlank()) {
                     onUpdateSection(sectionInput.trim())
                     showSectionDialog = false
                 }
@@ -1409,16 +1416,18 @@ fun AcademicOverviewTab(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
-                    value = intakeInput,
-                    onValueChange = { intakeInput = it },
-                    label = { Text("Intake Number", fontFamily = PlusJakartaSansFontFamily, fontSize = 12.sp) },
+                    value = fixedIntakeDisplay,
+                    onValueChange = {},
+                    enabled = false,
+                    readOnly = true,
+                    label = { Text("Intake Number (Fixed)", fontFamily = PlusJakartaSansFontFamily, fontSize = 12.sp) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
-                        unfocusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
-                        focusedBorderColor = Color(0xFF0066FF),
-                        unfocusedBorderColor = if (isDark) Color(0x33FFFFFF) else Color(0xFFE2E8F0)
+                        disabledContainerColor = if (isDark) Color(0xFF151D2B) else Color(0xFFF1F5F9),
+                        disabledBorderColor = if (isDark) Color(0x22FFFFFF) else Color(0xFFE2E8F0),
+                        disabledTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1433,6 +1442,64 @@ fun AcademicOverviewTab(
                         focusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
                         unfocusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
                         focusedBorderColor = Color(0xFF0066FF),
+                        unfocusedBorderColor = if (isDark) Color(0x33FFFFFF) else Color(0xFFE2E8F0)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+
+    if (showAdvisorEditDialog) {
+        ModernGlassModal(
+            onDismissRequest = { showAdvisorEditDialog = false },
+            icon = Icons.Default.Person,
+            iconTint = Color(0xFF059669),
+            iconBg = if (isDark) Color(0x26059669) else Color(0x18059669),
+            title = if (hasAdvisorAssigned) "Edit Academic Advisor" else "Set Academic Advisor",
+            subtitle = "Faculty advisor name & official email",
+            isDark = isDark,
+            confirmText = "Save Advisor",
+            confirmGradient = listOf(Color(0xFF059669), Color(0xFF047857)),
+            onConfirm = {
+                val cleanName = advisorNameInput.trim()
+                val cleanEmail = advisorEmailInput.trim()
+                if (cleanName.isBlank()) {
+                    ToastHelper.show(context, "Please enter advisor name")
+                } else if (cleanEmail.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                    ToastHelper.show(context, "Please enter a valid email address")
+                } else {
+                    onUpdateAdvisorInfo(cleanName, cleanEmail)
+                    showAdvisorEditDialog = false
+                }
+            }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = advisorNameInput,
+                    onValueChange = { advisorNameInput = it },
+                    label = { Text("Advisor Full Name", fontFamily = PlusJakartaSansFontFamily, fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
+                        unfocusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
+                        focusedBorderColor = Color(0xFF059669),
+                        unfocusedBorderColor = if (isDark) Color(0x33FFFFFF) else Color(0xFFE2E8F0)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = advisorEmailInput,
+                    onValueChange = { advisorEmailInput = it },
+                    label = { Text("Advisor Email (Optional)", fontFamily = PlusJakartaSansFontFamily, fontSize = 12.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
+                        unfocusedContainerColor = if (isDark) Color(0xFF1E283A) else Color(0xFFF8FAFC),
+                        focusedBorderColor = Color(0xFF059669),
                         unfocusedBorderColor = if (isDark) Color(0x33FFFFFF) else Color(0xFFE2E8F0)
                     ),
                     modifier = Modifier.fillMaxWidth()
@@ -1578,8 +1645,35 @@ fun AcademicOverviewTab(
                         fontFamily = PlusJakartaSansFontFamily,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
                     )
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFF059669).copy(alpha = if (isDark) 0.2f else 0.12f),
+                        border = BorderStroke(1.dp, Color(0xFF059669).copy(alpha = 0.3f)),
+                        onClick = { showAdvisorEditDialog = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit Advisor",
+                                tint = Color(0xFF059669),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "Edit",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF059669)
+                            )
+                        }
+                    }
                 }
 
                 // Advisor Card
@@ -1624,14 +1718,14 @@ fun AcademicOverviewTab(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "Assistant Professor & Academic Advisor",
+                                    text = if (hasAdvisorAssigned) "Academic Advisor" else "No advisor assigned",
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "Department of CSE, BUBT",
+                                    text = deptFull,
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
@@ -1650,11 +1744,15 @@ fun AcademicOverviewTab(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                        data = Uri.parse("mailto:$advEmailDisplay")
+                                .clickable(enabled = hasValidAdvisorEmail) {
+                                    try {
+                                        val intent = Intent(Intent.ACTION_SENDTO).apply {
+                                            data = Uri.parse("mailto:$advEmailDisplay")
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, "Email Academic Advisor"))
+                                    } catch (e: Exception) {
+                                        ToastHelper.show(context, "No email app found")
                                     }
-                                    context.startActivity(Intent.createChooser(intent, "Email Academic Advisor"))
                                 },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1693,11 +1791,17 @@ fun AcademicOverviewTab(
                         // Send Email Button
                         Button(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                    data = Uri.parse("mailto:$advEmailDisplay")
+                                if (!hasValidAdvisorEmail) return@Button
+                                try {
+                                    val intent = Intent(Intent.ACTION_SENDTO).apply {
+                                        data = Uri.parse("mailto:$advEmailDisplay")
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, "Email Academic Advisor"))
+                                } catch (e: Exception) {
+                                    ToastHelper.show(context, "No email app found")
                                 }
-                                context.startActivity(Intent.createChooser(intent, "Email Academic Advisor"))
                             },
+                            enabled = hasValidAdvisorEmail,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))

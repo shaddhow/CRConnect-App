@@ -4,8 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.example.crconnect.RoutineLocalCache
-import com.example.crconnect.student.ClassModel
 
 class RoutineAlarmReceiver : BroadcastReceiver() {
 
@@ -26,6 +24,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                     timeSlot = timeSlot,
                     room = room
                 )
+                RoutineNotificationHelper.rescheduleAlarmForNextWeek(context, intent)
             }
             RoutineNotificationHelper.ACTION_MORNING_BRIEFING -> {
                 val dayName = intent.getStringExtra(RoutineNotificationHelper.EXTRA_DAY_NAME) ?: "Today"
@@ -40,36 +39,17 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                     firstTime = firstTime,
                     firstCourse = firstCourse
                 )
+                RoutineNotificationHelper.rescheduleAlarmForNextWeek(context, intent)
             }
-            Intent.ACTION_BOOT_COMPLETED -> {
-                Log.d("RoutineAlarmReceiver", "Device rebooted. Rescheduling routine alarms...")
-                // Reload routine from local cache and reschedule
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_TIME_CHANGED -> {
+                Log.d("RoutineAlarmReceiver", "System event ($action). Rescheduling routine alarms...")
                 try {
-                    val cachedRoutine = RoutineLocalCache.loadRoutineLocally(context)
-                    if (cachedRoutine != null && cachedRoutine.isNotEmpty()) {
-                        val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
-                        val classMap = mutableMapOf<Int, MutableList<ClassModel>>()
-                        cachedRoutine.forEach { entry ->
-                            val dIdx = daysList.indexOfFirst { it.equals(entry.getDay(), ignoreCase = true) }
-                            if (dIdx >= 0) {
-                                val code = entry.getDisplayCourseCode()
-                                val slot = if (!entry.timeSlot.isNullOrBlank()) entry.timeSlot else "${entry.getStartTime()} - ${entry.getEndTime()}"
-                                val faculty = entry.getDisplayFaculty()
-                                val room = entry.getRoomNumber()
-                                classMap.getOrPut(dIdx) { mutableListOf() }.add(
-                                    ClassModel(
-                                        id = "${code}_${slot}",
-                                        timeSlot = slot,
-                                        courseName = if (faculty.isNotBlank() && faculty != "Faculty") "$code ($faculty)" else code,
-                                        room = room
-                                    )
-                                )
-                            }
-                        }
-                        RoutineNotificationHelper.scheduleAllRoutines(context, classMap)
-                    }
+                    RoutineNotificationHelper.rescheduleAllFromRepository(context)
                 } catch (e: Exception) {
-                    Log.e("RoutineAlarmReceiver", "Failed to reschedule on boot", e)
+                    Log.e("RoutineAlarmReceiver", "Failed to reschedule routine alarms", e)
                 }
             }
         }

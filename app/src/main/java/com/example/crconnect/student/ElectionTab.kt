@@ -531,25 +531,19 @@ private fun CandidatesSubTabContent(
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                         ) {
-                            if (percentage > 0) {
+                            val clampedPercentage = percentage.coerceIn(0, 100)
+                            if (clampedPercentage > 0) {
                                 Box(
                                     modifier = Modifier
-                                        .weight(percentage.toFloat())
-                                        .fillMaxSize()
-                                        .background(candidateColor)
-                                )
-                            } else if (index == 0 || isVotedForThis) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
+                                        .weight(clampedPercentage.toFloat())
                                         .fillMaxSize()
                                         .background(candidateColor)
                                 )
                             }
-                            if (100 - percentage > 0 && !(index == 0 || isVotedForThis)) {
+                            if (100 - clampedPercentage > 0) {
                                 Box(
                                     modifier = Modifier
-                                        .weight((100 - percentage).toFloat())
+                                        .weight((100 - clampedPercentage).toFloat())
                                         .fillMaxSize()
                                 )
                             }
@@ -634,7 +628,7 @@ private fun StatusSubTabContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = uiState.receiptId.ifBlank { "REC-849201" },
+                        text = uiState.receiptId.ifBlank { "Pending" },
                         fontFamily = PlusJakartaSansFontFamily,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,

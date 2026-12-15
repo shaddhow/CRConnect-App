@@ -411,7 +411,7 @@ data class StudentPortalUiState(
     val themeMode: String = SessionManager.THEME_SYSTEM,
     val hasVoted: Boolean = false,
     val votedCandidateId: String? = null,
-    val receiptId: String = "CR-839201",
+    val receiptId: String = "",
     val selectedDayIndex: Int = getTodayDayIndex(),
     val currentWeekOffset: Int = 0,
     val candidates: List<CandidateModel> = emptyList(),
