@@ -437,13 +437,12 @@ class LoginActivity : AppCompatActivity() {
     private fun loadSavedCredentialsForSelectedRole() {
         val isStudent = selectedRole == "Student"
         val savedId = if (isStudent) sessionManager.savedStudentId else sessionManager.savedTeacherId
-        val savedPass = if (isStudent) sessionManager.savedStudentPassword else sessionManager.savedTeacherPassword
         val rememberEnabled = sessionManager.isRememberMeEnabled(selectedRole)
 
-        binding.cbRememberMe.isChecked = rememberEnabled || (savedId.isEmpty() && savedPass.isEmpty())
+        binding.cbRememberMe.isChecked = rememberEnabled || savedId.isEmpty()
 
         binding.etIdInput.setText(savedId)
-        binding.etPasswordInput.setText(savedPass)
+        binding.etPasswordInput.setText("")
 
         if (savedId.isNotEmpty()) {
             binding.etIdInput.setSelection(savedId.length)
@@ -1333,9 +1332,9 @@ class LoginActivity : AppCompatActivity() {
 
         if (remember) {
             if (selectedRole == "Teacher") {
-                sessionManager.saveTeacherCredentials(inputIdOrEmail, inputPassword)
+                sessionManager.saveTeacherCredentials(inputIdOrEmail, "")
             } else {
-                sessionManager.saveStudentCredentials(inputIdOrEmail, inputPassword)
+                sessionManager.saveStudentCredentials(inputIdOrEmail, "")
             }
         } else {
             if (selectedRole == "Teacher") {

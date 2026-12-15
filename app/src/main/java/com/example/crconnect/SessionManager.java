@@ -50,6 +50,13 @@ public class SessionManager {
         this.context = context != null ? context.getApplicationContext() : null;
         pref = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
         editor = pref.edit();
+        // Purge any legacy plaintext passwords stored by older versions
+        if (pref.contains(KEY_REMEMBER_STUDENT_PASS) || pref.contains(KEY_REMEMBER_TEACHER_PASS)) {
+            pref.edit()
+                .remove(KEY_REMEMBER_STUDENT_PASS)
+                .remove(KEY_REMEMBER_TEACHER_PASS)
+                .apply();
+        }
     }
 
     public void createLoginSession(String name, String email, String id, String role, String section, String assignedSection, String intake, String dept) {
@@ -172,11 +179,6 @@ public class SessionManager {
     }
 
     public String getAdvisorName() {
-        String intake = getUserIntake();
-        String section = getUserSection();
-        if (intake != null && intake.contains("55") && section != null && (section.contains("6") || section.contains("5A"))) {
-            return pref.getString(KEY_ADVISOR_NAME, "Nasrin Akter");
-        }
         return pref.getString(KEY_ADVISOR_NAME, "--");
     }
 
@@ -186,11 +188,6 @@ public class SessionManager {
     }
 
     public String getAdvisorEmail() {
-        String intake = getUserIntake();
-        String section = getUserSection();
-        if (intake != null && intake.contains("55") && section != null && (section.contains("6") || section.contains("5A"))) {
-            return pref.getString(KEY_ADVISOR_EMAIL, "nasrinshipa@bubt.edu.bd");
-        }
         return pref.getString(KEY_ADVISOR_EMAIL, "--");
     }
 
@@ -275,29 +272,29 @@ public class SessionManager {
     public void saveStudentCredentials(String idOrEmail, String password) {
         editor.putBoolean(KEY_REMEMBER_STUDENT_ENABLED, true);
         editor.putString(KEY_REMEMBER_STUDENT_ID, idOrEmail);
-        editor.putString(KEY_REMEMBER_STUDENT_PASS, password);
-        editor.commit();
+        editor.remove(KEY_REMEMBER_STUDENT_PASS);
+        editor.apply();
     }
 
     public void clearStudentCredentials() {
         editor.putBoolean(KEY_REMEMBER_STUDENT_ENABLED, false);
         editor.remove(KEY_REMEMBER_STUDENT_ID);
         editor.remove(KEY_REMEMBER_STUDENT_PASS);
-        editor.commit();
+        editor.apply();
     }
 
     public void saveTeacherCredentials(String idOrEmail, String password) {
         editor.putBoolean(KEY_REMEMBER_TEACHER_ENABLED, true);
         editor.putString(KEY_REMEMBER_TEACHER_ID, idOrEmail);
-        editor.putString(KEY_REMEMBER_TEACHER_PASS, password);
-        editor.commit();
+        editor.remove(KEY_REMEMBER_TEACHER_PASS);
+        editor.apply();
     }
 
     public void clearTeacherCredentials() {
         editor.putBoolean(KEY_REMEMBER_TEACHER_ENABLED, false);
         editor.remove(KEY_REMEMBER_TEACHER_ID);
         editor.remove(KEY_REMEMBER_TEACHER_PASS);
-        editor.commit();
+        editor.apply();
     }
 
     public boolean isRememberMeEnabled(String role) {
@@ -312,7 +309,7 @@ public class SessionManager {
     }
 
     public String getSavedStudentPassword() {
-        return pref.getString(KEY_REMEMBER_STUDENT_PASS, "");
+        return "";
     }
 
     public String getSavedTeacherId() {
@@ -320,7 +317,7 @@ public class SessionManager {
     }
 
     public String getSavedTeacherPassword() {
-        return pref.getString(KEY_REMEMBER_TEACHER_PASS, "");
+        return "";
     }
 
     public void logoutUser() {

@@ -1,7 +1,9 @@
 package com.example.crconnect.student
 
+import androidx.annotation.Keep
 import java.util.Locale
 
+@Keep
 data class ClassEntry(
     val day: String,        // e.g. "THR", "SAT", "SUN", "MON", "TUE", "WED", "FRI"
     val course: String,     // e.g. "CSE 210"

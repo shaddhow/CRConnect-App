@@ -1,5 +1,8 @@
 package com.example.crconnect;
 
+import androidx.annotation.Keep;
+
+@Keep
 public class RoutineClassItem {
     public String id;
     public String subject;

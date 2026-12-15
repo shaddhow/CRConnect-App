@@ -1,5 +1,6 @@
 package com.example.crconnect.student
 
+import androidx.annotation.Keep
 import com.example.crconnect.SessionManager
 import java.io.File
 import java.text.SimpleDateFormat
@@ -45,6 +46,7 @@ fun endMinutes(timeSlot: String): Int {
     return if (parsed > 0) parsed else startMinutes(timeSlot) + 90
 }
 
+@Keep
 data class WeeklyAttendanceArchive(
     val weekKey: String = "",
     val dateRange: String = "",
