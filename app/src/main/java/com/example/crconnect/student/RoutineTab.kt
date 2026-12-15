@@ -634,63 +634,36 @@ fun RoutineTab(
                     .replace("Ends in ", "", ignoreCase = true)
                     .trim()
 
-                val heroGradient = if (isDark) {
-                    Brush.linearGradient(
-                        colors = listOf(Color(0xFF0F1D36), Color(0xFF162C4E), Color(0xFF0C4A6E))
-                    )
-                } else {
-                    Brush.linearGradient(
-                        colors = listOf(Color(0xFF0B192C), Color(0xFF0F2C52), Color(0xFF0369A1))
-                    )
-                }
-
-                // Unified Deep Ocean-Navy Hero Card with embedded frosted Room panel
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .shadow(
-                            elevation = if (isDark) 14.dp else 12.dp,
-                            shape = RoundedCornerShape(24.dp),
-                            ambientColor = Color(0x380284C7),
-                            spotColor = Color(0x400F172A)
-                        )
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(heroGradient)
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(Color(0x557DD3FC), Color(0x14FFFFFF))
-                            ),
-                            shape = RoundedCornerShape(24.dp)
-                        )
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Subtle sky radial highlight inside the dark hero card
+                    // LEFT BENTO (63%): Vibrant Course-Colored Card
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 40.dp, y = (-30).dp)
-                            .size(160.dp)
-                            .background(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(Color(0x3338BDF8), Color.Transparent)
-                                ),
-                                shape = CircleShape
+                            .weight(1.65f)
+                            .fillMaxHeight()
+                            .shadow(
+                                elevation = if (isDark) 12.dp else 8.dp,
+                                shape = RoundedCornerShape(22.dp),
+                                ambientColor = accentColor.copy(alpha = 0.35f),
+                                spotColor = accentColor.copy(alpha = 0.35f)
                             )
-                    )
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
-                            .padding(horizontal = 16.dp, vertical = 15.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Brush.linearGradient(listOf(gradStart, gradMid, gradEnd)))
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))
+                                ),
+                                shape = RoundedCornerShape(22.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
-                        // LEFT (63%): Status, Course Code, Faculty & Time
                         Column(
-                            modifier = Modifier
-                                .weight(1.65f)
-                                .fillMaxHeight(),
+                            modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             // Top status row with live pulse dot
@@ -711,13 +684,13 @@ fun RoutineTab(
                                                 alpha = beaconAlpha
                                             }
                                             .clip(CircleShape)
-                                            .background(if (isLive) Color(0xFF4ADE80) else Color(0xFF7DD3FC))
+                                            .background(if (isLive) Color(0xFF4ADE80) else Color.White)
                                     )
                                     Box(
                                         modifier = Modifier
                                             .size(6.5.dp)
                                             .clip(CircleShape)
-                                            .background(if (isLive) Color(0xFF4ADE80) else Color(0xFF7DD3FC))
+                                            .background(if (isLive) Color(0xFF4ADE80) else Color.White)
                                     )
                                 }
                                 Text(
@@ -725,7 +698,7 @@ fun RoutineTab(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFFBAE6FD),
+                                    color = Color.White.copy(alpha = 0.88f),
                                     letterSpacing = 1.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -755,8 +728,8 @@ fun RoutineTab(
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(7.dp))
-                                                .background(Color(0x2E38BDF8))
-                                                .border(1.dp, Color(0x557DD3FC), RoundedCornerShape(7.dp))
+                                                .background(Color.White.copy(alpha = 0.20f))
+                                                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(7.dp))
                                                 .padding(horizontal = 6.5.dp, vertical = 2.dp)
                                         ) {
                                             Text(
@@ -764,7 +737,7 @@ fun RoutineTab(
                                                 fontFamily = PlusJakartaSansFontFamily,
                                                 fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFE0F2FE),
+                                                color = Color.White,
                                                 maxLines = 1
                                             )
                                         }
@@ -793,14 +766,14 @@ fun RoutineTab(
                                             .fillMaxWidth()
                                             .height(3.5.dp)
                                             .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.22f))
+                                            .background(Color.White.copy(alpha = 0.24f))
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth(liveProgress.coerceIn(0.06f, 1f))
                                                 .fillMaxHeight()
                                                 .clip(CircleShape)
-                                                .background(Color(0xFF38BDF8))
+                                                .background(Color.White)
                                         )
                                     }
                                 }
@@ -811,7 +784,7 @@ fun RoutineTab(
                                     Icon(
                                         imageVector = Icons.Default.AccessTime,
                                         contentDescription = null,
-                                        tint = Color(0xFF93C5FD),
+                                        tint = Color.White.copy(alpha = 0.85f),
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
@@ -819,79 +792,85 @@ fun RoutineTab(
                                         fontFamily = PlusJakartaSansFontFamily,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFE2E8F0),
+                                        color = Color.White.copy(alpha = 0.92f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
+                    }
 
-                        // RIGHT (37%): Embedded Frosted Glass Room + Countdown Panel
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                                .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp))
-                                .padding(horizontal = 10.dp, vertical = 12.dp)
+                    // RIGHT BENTO (37%): Frosted Glass Room + Countdown Widget
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .shadow(
+                                elevation = if (isDark) 10.dp else 6.dp,
+                                shape = RoundedCornerShape(22.dp),
+                                ambientColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A),
+                                spotColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A)
+                            )
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(rightTileBg)
+                            .border(1.dp, rightTileBorder, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 12.dp, vertical = 14.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxSize(),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceBetween
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = badgeTitle,
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 9.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF7DD3FC),
-                                        letterSpacing = 1.sp,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = badgeValue,
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 23.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        letterSpacing = (-0.5).sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(1.dp)
-                                        .background(Color.White.copy(alpha = 0.16f))
+                                Text(
+                                    text = badgeTitle,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    letterSpacing = 1.sp,
+                                    maxLines = 1
                                 )
+                                Text(
+                                    text = badgeValue,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = rightTitleColor,
+                                    letterSpacing = (-0.5).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(Color(0x2E38BDF8))
-                                        .border(1.dp, Color(0x4D7DD3FC), CircleShape)
-                                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = compactCountdown.ifBlank { "Ready" },
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFFE0F2FE),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(rightDividerColor)
+                            )
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(accentColor.copy(alpha = if (isDark) 0.18f else 0.11f))
+                                    .border(1.dp, accentColor.copy(alpha = 0.30f), CircleShape)
+                                    .padding(horizontal = 8.dp, vertical = 3.5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = compactCountdown.ifBlank { "Ready" },
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
