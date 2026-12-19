@@ -298,6 +298,8 @@ fun TopHeader(
     profileImageUrl: String = "",
     isCr: Boolean = false,
     isProfileTab: Boolean = false,
+    profileTabTitle: String = "Student Profile",
+    roleBadgeLabel: String? = null,
     unreadNotificationCount: Int = 0,
     onMenuClick: () -> Unit,
     onAvatarClick: () -> Unit,
@@ -453,7 +455,7 @@ fun TopHeader(
             if (isProfileTab) {
                 // When Profile tab is active: Show balanced screen title & university department subtitle
                 Text(
-                    text = "Student Profile",
+                    text = profileTabTitle,
                     fontFamily = PlusJakartaSansFontFamily,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -497,9 +499,10 @@ fun TopHeader(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (isCr) {
+                    val badgeText = roleBadgeLabel?.takeIf { it.isNotBlank() } ?: if (isCr) "CR" else null
+                    if (badgeText != null) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        GlassCrBadge()
+                        GlassCrBadge(label = badgeText)
                     }
                 }
                 Text(
@@ -750,7 +753,8 @@ fun StudentBottomNavigation(
 
 @Composable
 fun GlassCrBadge(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String = "CR"
 ) {
     val isDark = LocalIsDarkTheme.current
     val badgeBg = if (isDark) Color(0xFF381500) else Color(0xFFFEF3C7)
@@ -766,7 +770,7 @@ fun GlassCrBadge(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "CR",
+            text = label,
             fontFamily = PlusJakartaSansFontFamily,
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,
