@@ -169,8 +169,8 @@ fun PrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Primary,
             contentColor = Color.White,
-            disabledContainerColor = DisabledBg,
-            disabledContentColor = DisabledText
+            disabledContainerColor = if (LocalIsDarkTheme.current) Color(0xFF1E293B) else DisabledBg,
+            disabledContentColor = if (LocalIsDarkTheme.current) Color(0xFF64748B) else DisabledText
         )
     ) {
         Row(
@@ -207,10 +207,11 @@ fun SecondaryButton(
     icon: ImageVector? = null,
     isDanger: Boolean = false
 ) {
+    val isDark = LocalIsDarkTheme.current
     val contentColor = when {
-        !enabled -> DisabledText
-        isDanger -> ErrorColor
-        else -> Primary
+        !enabled -> if (isDark) Color(0xFF64748B) else DisabledText
+        isDanger -> if (isDark) Color(0xFFF87171) else ErrorColor
+        else -> if (isDark) Color(0xFF60A5FA) else Primary
     }
     OutlinedButton(
         onClick = onClick,
@@ -220,17 +221,19 @@ fun SecondaryButton(
             .height(52.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (isDanger) DangerTint else MaterialTheme.colorScheme.surface,
+            containerColor = if (isDanger) {
+                if (isDark) Color(0x1FEF4444) else DangerTint
+            } else MaterialTheme.colorScheme.surface,
             contentColor = contentColor,
-            disabledContainerColor = DisabledBg,
-            disabledContentColor = DisabledText
+            disabledContainerColor = if (isDark) Color(0xFF1E293B) else DisabledBg,
+            disabledContentColor = if (isDark) Color(0xFF64748B) else DisabledText
         ),
         border = BorderStroke(
             width = 1.5.dp,
             color = when {
-                !enabled -> DisabledBg
-                isDanger -> DangerBorder
-                else -> Primary
+                !enabled -> if (isDark) Color(0xFF334155) else DisabledBg
+                isDanger -> if (isDark) Color(0x44EF4444) else DangerBorder
+                else -> if (isDark) Color(0xFF60A5FA) else Primary
             }
         )
     ) {
@@ -295,6 +298,8 @@ fun TopHeader(
     profileImageUrl: String = "",
     isCr: Boolean = false,
     isProfileTab: Boolean = false,
+    profileTabTitle: String = "Student Profile",
+    roleBadgeLabel: String? = null,
     unreadNotificationCount: Int = 0,
     onMenuClick: () -> Unit,
     onAvatarClick: () -> Unit,
@@ -450,7 +455,7 @@ fun TopHeader(
             if (isProfileTab) {
                 // When Profile tab is active: Show balanced screen title & university department subtitle
                 Text(
-                    text = "Student Profile",
+                    text = profileTabTitle,
                     fontFamily = PlusJakartaSansFontFamily,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -468,27 +473,43 @@ fun TopHeader(
                     overflow = TextOverflow.Ellipsis
                 )
             } else {
+                val rawHeaderName = name.ifBlank { displayTitle }.trim()
+                val formattedHeaderName = remember(rawHeaderName) {
+                    val cleaned = rawHeaderName.replace(Regex("\\s*-\\s*"), "-")
+                    if (cleaned == cleaned.uppercase(java.util.Locale.ROOT) && cleaned.any { it.isLetter() }) {
+                        cleaned.lowercase(java.util.Locale.ROOT).split(" ").joinToString(" ") { word ->
+                            word.split("-").joinToString("-") { part ->
+                                part.replaceFirstChar { ch ->
+                                    if (ch.isLowerCase()) ch.titlecase(java.util.Locale.ROOT) else ch.toString()
+                                }
+                            }
+                        }
+                    } else {
+                        cleaned
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = name.ifBlank { displayTitle },
+                        text = formattedHeaderName,
                         fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (isCr) {
+                    val badgeText = roleBadgeLabel?.takeIf { it.isNotBlank() } ?: if (isCr) "CR" else null
+                    if (badgeText != null) {
                         Spacer(modifier = Modifier.width(6.dp))
-                        GlassCrBadge()
+                        GlassCrBadge(label = badgeText)
                     }
                 }
                 Text(
                     text = displayDepartment,
                     fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Normal,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -732,7 +753,8 @@ fun StudentBottomNavigation(
 
 @Composable
 fun GlassCrBadge(
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    label: String = "CR"
 ) {
     val isDark = LocalIsDarkTheme.current
     val badgeBg = if (isDark) Color(0xFF381500) else Color(0xFFFEF3C7)
@@ -748,7 +770,7 @@ fun GlassCrBadge(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "CR",
+            text = label,
             fontFamily = PlusJakartaSansFontFamily,
             fontSize = 11.sp,
             fontWeight = FontWeight.ExtraBold,

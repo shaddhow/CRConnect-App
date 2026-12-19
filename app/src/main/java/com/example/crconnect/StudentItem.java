@@ -1,7 +1,9 @@
 package com.example.crconnect;
 
+import androidx.annotation.Keep;
 import java.util.Locale;
 
+@Keep
 public class StudentItem {
     private String id;
     private String name;

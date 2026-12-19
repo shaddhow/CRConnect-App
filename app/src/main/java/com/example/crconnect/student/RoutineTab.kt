@@ -14,8 +14,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -30,9 +32,16 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -59,6 +68,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -71,6 +81,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -81,7 +92,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
@@ -94,10 +105,14 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.HowToVote
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.RemoveRedEye
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.WbTwilight
@@ -126,6 +141,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -137,6 +153,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -165,11 +182,13 @@ fun RoutineTab(
     onDaySelected: (Int) -> Unit,
     onOpenAddClass: () -> Unit,
     onCloseAddClass: () -> Unit,
-    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int) -> Unit,
+    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit,
     onOpenEditClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
-    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
     onDeleteSingleClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
     onRevertClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onToggleCancelClassToday: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onDuplicateClassToDay: (classModel: ClassModel, targetDayIndex: Int) -> Unit = { _, _ -> },
     onOpenNoticeSheet: () -> Unit = {},
     onDeleteRoutine: () -> Unit = {},
     onScannedEntriesAdded: (List<ClassEntry>) -> Unit = { _ -> },
@@ -218,7 +237,7 @@ fun RoutineTab(
         getDynamicGreetingSubtitle(cal, uiState)
     }
 
-    val upNextInfo = remember(currentTimeMillis, uiState.classMap, uiState.selectedDayIndex) {
+    val upNextInfo = remember(currentTimeMillis, uiState.classMap, uiState.selectedDayIndex, uiState.currentWeekOffset) {
         getUpNextClassInfo(uiState, currentTimeMillis)
     }
 
@@ -537,89 +556,71 @@ fun RoutineTab(
             }
         }
 
-        // 3. "UP NEXT" SPLIT BENTO HERO (Vibrant Course Card Left + Glass Room/Countdown Tile Right)
-        upNextInfo?.let { info ->
-            val hasTwoPages = info.isTodayCompleted && info.nextClassModel != null
+        // 3. UNIFIED HERO CARD WITH LIVE PROGRESS RING (Exact A-to-Z HTML Spec)
+        run {
+            val selectedDayClasses = uiState.classMap[uiState.selectedDayIndex] ?: emptyList()
+            val selectedDayClassCount = selectedDayClasses.size
+            val classesCountText = "$selectedDayClassCount ${if (selectedDayClassCount == 1) "class" else "classes"}"
+            val info = upNextInfo
+            val hasTwoPages = info != null && info.isTodayCompleted && info.nextClassModel != null
             val isInspectionHero = LocalInspectionMode.current
-            val activeHeroClass = info.classModel ?: info.nextClassModel
+            val activeHeroClass = info?.classModel ?: info?.nextClassModel
             val heroSavedColor = activeHeroClass?.let { cls ->
                 cls.colorIndex ?: remember(cls.id, cls.courseName, isInspectionHero) {
                     if (isInspectionHero) null else RoutineRepository(context).getClassAccentColor(cls.id, cls.courseName)
                 }
             }
             val heroVariant = when {
-                info.isHappeningNow -> CardColorVariant.GREEN
                 heroSavedColor != null -> CardColorVariant.forPaletteIndex(heroSavedColor)
+                info?.isHappeningNow == true -> CardColorVariant.GREEN
                 activeHeroClass != null -> CardColorVariant.forCourse(activeHeroClass.courseName, isLive = false)
                 else -> CardColorVariant.PURPLE
             }
 
-            val rawGradients = if (isDark) heroVariant.heroGradientsDark else heroVariant.heroGradientsLight
-            val gradStart by animateColorAsState(
-                targetValue = rawGradients.first(),
-                animationSpec = tween(420, easing = FastOutSlowInEasing),
-                label = "bentoHeroGradStart"
+            // Sync Hero gradient & glow with the class's selected Accent Color (Blue, Green, Amber, Purple, Rose, Cyan)
+            val (targetH1, targetH2, targetGlow) = heroGradientForVariant(heroVariant)
+
+            val heroH1 by animateColorAsState(
+                targetValue = targetH1,
+                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                label = "heroGradH1"
             )
-            val gradMid by animateColorAsState(
-                targetValue = rawGradients.getOrElse(1) { rawGradients.first() },
-                animationSpec = tween(420, easing = FastOutSlowInEasing),
-                label = "bentoHeroGradMid"
+            val heroH2 by animateColorAsState(
+                targetValue = targetH2,
+                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                label = "heroGradH2"
             )
-            val gradEnd by animateColorAsState(
-                targetValue = rawGradients.last(),
-                animationSpec = tween(420, easing = FastOutSlowInEasing),
-                label = "bentoHeroGradEnd"
-            )
-            val accentColor by animateColorAsState(
-                targetValue = heroVariant.dotColor,
-                animationSpec = tween(420, easing = FastOutSlowInEasing),
-                label = "bentoHeroAccent"
+            val heroGlow by animateColorAsState(
+                targetValue = targetGlow,
+                animationSpec = tween(300, easing = FastOutSlowInEasing),
+                label = "heroGradGlow"
             )
 
-            // Pulsing live beacon for status dot
-            val beaconTransition = rememberInfiniteTransition(label = "bentoHeroBeacon")
-            val beaconScale by beaconTransition.animateFloat(
-                initialValue = 1.0f,
-                targetValue = 2.1f,
+            // 2000ms pulse ripple animation matching CSS @keyframes p (expands 0->9dp radius by 70%, fades 0.7->0)
+            val pulseTransition = rememberInfiniteTransition(label = "heroPulseRipple")
+            val pulseProgress by pulseTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(1500, easing = FastOutSlowInEasing),
+                    animation = tween(2000, easing = LinearEasing),
                     repeatMode = RepeatMode.Restart
                 ),
-                label = "bentoBeaconScale"
+                label = "heroPulseProgress"
             )
-            val beaconAlpha by beaconTransition.animateFloat(
-                initialValue = 0.7f,
-                targetValue = 0.0f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(1500, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "bentoBeaconAlpha"
-            )
-
-            val rightTileBg = if (isDark) {
-                Brush.verticalGradient(listOf(Color(0xF218243D), Color(0xF70E1629)))
-            } else {
-                Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF8FAFC)))
-            }
-            val rightTileBorder = if (isDark) {
-                Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.42f), Color(0x1F334155)))
-            } else {
-                Brush.verticalGradient(listOf(accentColor.copy(alpha = 0.35f), Color(0xFFE2E8F0)))
-            }
-            val rightTitleColor = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-            val rightDividerColor = if (isDark) Color(0x1AFFFFFF) else Color(0x120F172A)
+            val pulsePhase = (pulseProgress / 0.70f).coerceIn(0f, 1f)
+            val pulseRingScale = 1f + (2.25f * pulsePhase) // 8dp -> 26dp (+9dp radius)
+            val pulseRingAlpha = if (pulseProgress <= 0.70f) 0.70f * (1f - pulsePhase) else 0f
 
             @Composable
-            fun SplitBentoHeroContent(
+            fun UnifiedRingHeroCard(
                 statusLabel: String,
                 statusPill: String,
                 isLive: Boolean,
                 courseRaw: String?,
                 fallbackTitle: String,
                 timeLine: String,
-                badgeTitle: String,
-                badgeValue: String,
+                roomValue: String,
+                classesLabel: String,
                 liveProgress: Float?
             ) {
                 val parsedCourseCode = courseRaw?.substringBefore("(")?.trim()?.ifBlank { courseRaw }
@@ -629,245 +630,293 @@ fun RoutineTab(
                     ?.substringBefore(")")
                     ?.trim()
                     ?.takeIf { it.isNotBlank() && !it.equals("TBA", ignoreCase = true) }
-                val compactCountdown = statusPill
-                    .replace("Starts in ", "in ", ignoreCase = true)
-                    .replace("Ends in ", "", ignoreCase = true)
-                    .trim()
 
-                Row(
+                val ringDisplay = computeHeroRingDisplay(
+                    statusPill = statusPill,
+                    statusLabel = statusLabel,
+                    isLive = isLive,
+                    liveProgress = liveProgress,
+                    hasClass = parsedCourseCode != null
+                )
+                val animatedRingProgress by animateFloatAsState(
+                    targetValue = ringDisplay.progress,
+                    animationSpec = tween(450, easing = FastOutSlowInEasing),
+                    label = "heroRingProgress"
+                )
+
+                val prettyStatus = remember(statusLabel) {
+                    val trimmed = statusLabel.trim()
+                    if (trimmed == trimmed.uppercase(Locale.ROOT) && trimmed.isNotEmpty()) {
+                        trimmed.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+                    } else {
+                        trimmed
+                    }
+                }
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .shadow(
+                            elevation = 18.dp,
+                            shape = RoundedCornerShape(28.dp),
+                            ambientColor = heroGlow,
+                            spotColor = heroGlow
+                        )
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(
+                            brush = Brush.linearGradient(
+                                colors = listOf(heroH1, heroH2),
+                                start = Offset(0f, 0f),
+                                end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                            )
+                        )
                 ) {
-                    // LEFT BENTO (63%): Vibrant Course-Colored Card
+                    // Decorative top-right translucent circle (.hero::after: 200px, right -60px, top -60px)
                     Box(
                         modifier = Modifier
-                            .weight(1.65f)
-                            .fillMaxHeight()
-                            .shadow(
-                                elevation = if (isDark) 12.dp else 8.dp,
-                                shape = RoundedCornerShape(22.dp),
-                                ambientColor = accentColor.copy(alpha = 0.35f),
-                                spotColor = accentColor.copy(alpha = 0.35f)
-                            )
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Brush.linearGradient(listOf(gradStart, gradMid, gradEnd)))
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.verticalGradient(
-                                    listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.08f))
-                                ),
-                                shape = RoundedCornerShape(22.dp)
-                            )
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .align(Alignment.TopEnd)
+                            .offset(x = 60.dp, y = (-60).dp)
+                            .size(200.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.10f))
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(22.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.SpaceBetween
+                        // Top Row (.hero-row): Left text + Right 84dp live progress ring
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
                         ) {
-                            // Top status row with live pulse dot
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier.size(11.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.5.dp)
-                                            .graphicsLayer {
-                                                scaleX = beaconScale
-                                                scaleY = beaconScale
-                                                alpha = beaconAlpha
-                                            }
-                                            .clip(CircleShape)
-                                            .background(if (isLive) Color(0xFF4ADE80) else Color.White)
-                                    )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.5.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isLive) Color(0xFF4ADE80) else Color.White)
-                                    )
-                                }
-                                Text(
-                                    text = statusLabel,
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White.copy(alpha = 0.88f),
-                                    letterSpacing = 1.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Course Code + Faculty Pill
-                            if (parsedCourseCode != null) {
+                                // Status with pulsing dot (.status + .pulse)
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Text(
-                                        text = parsedCourseCode,
-                                        fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 23.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
-                                        letterSpacing = (-0.4).sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (parsedFaculty != null) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(7.dp))
-                                                .background(Color.White.copy(alpha = 0.20f))
-                                                .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(7.dp))
-                                                .padding(horizontal = 6.5.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = parsedFaculty,
-                                                fontFamily = PlusJakartaSansFontFamily,
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color.White,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                Text(
-                                    text = fallbackTitle,
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 16.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = Color.White,
-                                    lineHeight = 21.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Time & Live Progress
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (isLive && liveProgress != null) {
                                     Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(3.5.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.24f))
+                                        modifier = Modifier.size(14.dp),
+                                        contentAlignment = Alignment.Center
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .fillMaxWidth(liveProgress.coerceIn(0.06f, 1f))
-                                                .fillMaxHeight()
+                                                .size(8.dp)
+                                                .graphicsLayer {
+                                                    scaleX = pulseRingScale
+                                                    scaleY = pulseRingScale
+                                                    alpha = pulseRingAlpha
+                                                }
                                                 .clip(CircleShape)
                                                 .background(Color.White)
                                         )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(if (isLive) Color(0xFF4ADE80) else Color.White)
+                                        )
                                     }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AccessTime,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(13.dp)
-                                    )
                                     Text(
-                                        text = timeLine.ifBlank { "No classes" },
+                                        text = prettyStatus.ifBlank { "Nothing scheduled" },
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color.White.copy(alpha = 0.92f),
+                                        color = Color.White.copy(alpha = 0.90f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                            }
-                        }
-                    }
 
-                    // RIGHT BENTO (37%): Frosted Glass Room + Countdown Widget
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .shadow(
-                                elevation = if (isDark) 10.dp else 6.dp,
-                                shape = RoundedCornerShape(22.dp),
-                                ambientColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A),
-                                spotColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A)
-                            )
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(rightTileBg)
-                            .border(1.dp, rightTileBorder, RoundedCornerShape(22.dp))
-                            .padding(horizontal = 12.dp, vertical = 14.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                // Course code + faculty pill (.code)
+                                if (parsedCourseCode != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text(
+                                            text = parsedCourseCode,
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontSize = 34.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            letterSpacing = (-1.2).sp,
+                                            lineHeight = 36.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (parsedFaculty != null) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(Color.White.copy(alpha = 0.20f))
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = parsedFaculty,
+                                                    fontFamily = PlusJakartaSansFontFamily,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = fallbackTitle.ifBlank { "Day off" },
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 30.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        letterSpacing = (-1.0).sp,
+                                        lineHeight = 34.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                // Time line (.time)
                                 Text(
-                                    text = badgeTitle,
+                                    text = timeLine.ifBlank { "Enjoy the break" },
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = accentColor,
-                                    letterSpacing = 1.sp,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = badgeValue,
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 24.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = rightTitleColor,
-                                    letterSpacing = (-0.5).sp,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = 0.92f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
 
+                            // Live Progress Ring (.ring: 84x84, 7dp round stroke)
                             Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(rightDividerColor)
-                            )
-
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(accentColor.copy(alpha = if (isDark) 0.18f else 0.11f))
-                                    .border(1.dp, accentColor.copy(alpha = 0.30f), CircleShape)
-                                    .padding(horizontal = 8.dp, vertical = 3.5.dp),
+                                modifier = Modifier.size(84.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val strokePx = 7.dp.toPx()
+                                    val inset = strokePx / 2f
+                                    val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                    drawArc(
+                                        color = Color.White.copy(alpha = 0.25f),
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        topLeft = Offset(inset, inset),
+                                        size = arcSize,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                    )
+                                    if (animatedRingProgress > 0f) {
+                                        drawArc(
+                                            color = Color.White,
+                                            startAngle = -90f,
+                                            sweepAngle = 360f * animatedRingProgress.coerceIn(0f, 1f),
+                                            useCenter = false,
+                                            topLeft = Offset(inset, inset),
+                                            size = arcSize,
+                                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                        )
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = ringDisplay.topText,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        lineHeight = 16.sp,
+                                        maxLines = 1
+                                    )
+                                    if (ringDisplay.subText.isNotBlank()) {
+                                        Text(
+                                            text = ringDisplay.subText,
+                                            fontFamily = PlusJakartaSansFontFamily,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White.copy(alpha = 0.80f),
+                                            lineHeight = 12.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Footer Glass Pills (.foot: Room + Classes)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 18.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Room Pill
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    text = compactCountdown.ifBlank { "Ready" },
+                                    text = "Room",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 10.5.sp,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = roomValue.ifBlank { "—" },
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    letterSpacing = (-0.3).sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+
+                            // Classes Pill
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(Color.White.copy(alpha = 0.16f))
+                                    .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Classes",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White.copy(alpha = 0.80f),
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = classesLabel,
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = accentColor,
+                                    color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -877,7 +926,19 @@ fun RoutineTab(
                 }
             }
 
-            if (hasTwoPages) {
+            if (info == null) {
+                UnifiedRingHeroCard(
+                    statusLabel = "Nothing scheduled",
+                    statusPill = "",
+                    isLive = false,
+                    courseRaw = null,
+                    fallbackTitle = if (selectedDayClassCount > 0) "Open day" else "Day off",
+                    timeLine = if (selectedDayClassCount > 0) "$classesCountText planned" else "Enjoy the break",
+                    roomValue = "—",
+                    classesLabel = classesCountText,
+                    liveProgress = null
+                )
+            } else if (hasTwoPages) {
                 val pagerState = rememberPagerState(pageCount = { 2 })
                 val coroutineScope = rememberCoroutineScope()
 
@@ -898,28 +959,28 @@ fun RoutineTab(
                         modifier = Modifier.fillMaxWidth()
                     ) { page ->
                         if (page == 0) {
-                            SplitBentoHeroContent(
+                            UnifiedRingHeroCard(
                                 statusLabel = info.statusLabel,
                                 statusPill = info.statusPill,
                                 isLive = false,
                                 courseRaw = null,
                                 fallbackTitle = info.displayTitle ?: "All classes completed!",
                                 timeLine = info.displayTime ?: "${info.completedCount} classes done",
-                                badgeTitle = info.roomBadgeTitle,
-                                badgeValue = info.roomBadgeValue,
+                                roomValue = info.roomBadgeValue,
+                                classesLabel = classesCountText,
                                 liveProgress = null
                             )
                         } else {
                             val targetClass = info.nextClassModel
-                            SplitBentoHeroContent(
+                            UnifiedRingHeroCard(
                                 statusLabel = info.nextStatusLabel,
                                 statusPill = info.nextStatusPill,
                                 isLive = false,
                                 courseRaw = targetClass?.courseName,
                                 fallbackTitle = "",
                                 timeLine = targetClass?.timeSlot ?: "",
-                                badgeTitle = "ROOM",
-                                badgeValue = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else "TBA",
+                                roomValue = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else "—",
+                                classesLabel = classesCountText,
                                 liveProgress = null
                             )
                         }
@@ -936,7 +997,7 @@ fun RoutineTab(
                                     .height(5.dp)
                                     .width(if (isSelected) 16.dp else 6.dp)
                                     .clip(CircleShape)
-                                    .background(if (isSelected) accentColor else Color(0xFF64748B).copy(alpha = 0.4f))
+                                    .background(if (isSelected) heroH2 else Color(0xFF64748B).copy(alpha = 0.4f))
                                     .clickable {
                                         coroutineScope.launch {
                                             pagerState.animateScrollToPage(pageIndex)
@@ -951,15 +1012,15 @@ fun RoutineTab(
                 val liveProg = if (info.isHappeningNow && targetClass != null) {
                     getClassLiveProgress(uiState.selectedDayIndex, targetClass.timeSlot)
                 } else null
-                SplitBentoHeroContent(
+                UnifiedRingHeroCard(
                     statusLabel = info.statusLabel,
                     statusPill = info.statusPill,
                     isLive = info.isHappeningNow,
                     courseRaw = targetClass?.courseName,
-                    fallbackTitle = info.displayTitle ?: "",
-                    timeLine = targetClass?.timeSlot ?: info.displayTime ?: "",
-                    badgeTitle = if (targetClass != null) "ROOM" else info.roomBadgeTitle,
-                    badgeValue = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else info.roomBadgeValue,
+                    fallbackTitle = info.displayTitle ?: "Day off",
+                    timeLine = targetClass?.timeSlot ?: info.displayTime ?: "Enjoy the break",
+                    roomValue = if (targetClass != null) extractCleanRoomNumber(targetClass.room) else "—",
+                    classesLabel = classesCountText,
                     liveProgress = liveProg
                 )
             }
@@ -1070,110 +1131,97 @@ fun RoutineTab(
         }
         val showTodayJump = uiState.currentWeekOffset != 0 || uiState.selectedDayIndex != todayDayIndex
 
-        val stripBgBrush = if (isDark) {
-            Brush.verticalGradient(listOf(Color(0xF018243D), Color(0xF50E1629)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFAFFFFFF), Color(0xF5F1F5F9)))
-        }
-        val stripBorderBrush = if (isDark) {
-            Brush.verticalGradient(listOf(Color(0x4794A3B8), Color(0x1A334155)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFFE2E8F0), Color(0xFFCBD5E1)))
-        }
-        val activeDayPillBrush = Brush.linearGradient(
-            colors = listOf(Color(0xFF2563EB), Color(0xFF0066FF))
-        )
+        val weekSurface = if (isDark) Color(0xFF141A2E) else Color.White
+        val weekLine = if (isDark) Color(0xFF222A45) else Color(0xFFE4E9F2)
+        val weekInk = if (isDark) Color(0xFFEEF2FF) else Color(0xFF101828)
+        val weekMute = if (isDark) Color(0xFF8B95B3) else Color(0xFF667085)
+        val weekAccent = if (isDark) Color(0xFF5B8CFF) else Color(0xFF2563EB)
+        val weekChipBg = if (isDark) Color(0xFF1B2547) else Color(0xFFEAF1FF)
+        val weekChipInk = if (isDark) Color(0xFFA9C0FF) else Color(0xFF1D4ED8)
+        val weekShadowColor = if (isDark) Color(0x73000000) else Color(0x1A1E3C78)
+        val density = LocalDensity.current
+        val dayDragStepPx = with(density) { 44.dp.toPx() }
+        val latestScheduleDays by rememberUpdatedState(uiState.scheduleDays)
+        val latestSelectedDayIndex by rememberUpdatedState(uiState.selectedDayIndex)
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = if (isDark) 12.dp else 6.dp,
-                    shape = RoundedCornerShape(24.dp),
-                    ambientColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A),
-                    spotColor = if (isDark) Color(0x66000000) else Color(0x1A0F172A)
+                    elevation = 10.dp,
+                    shape = RoundedCornerShape(28.dp),
+                    ambientColor = weekShadowColor,
+                    spotColor = weekShadowColor
                 )
-                .clip(RoundedCornerShape(24.dp))
-                .background(stripBgBrush)
-                .border(1.dp, stripBorderBrush, RoundedCornerShape(24.dp))
-                .pointerInput(uiState.scheduleDays, uiState.selectedDayIndex) {
+                .clip(RoundedCornerShape(28.dp))
+                .background(weekSurface)
+                .border(1.dp, weekLine, RoundedCornerShape(28.dp))
+                .pointerInput(dayDragStepPx) {
                     detectHorizontalDragGestures(
                         onDragStart = { dragOffsetX = 0f },
                         onHorizontalDrag = { _, dragAmount ->
-                            dragOffsetX += dragAmount
-                            val threshold = 18f
-                            if (dragOffsetX < -threshold) {
-                                // Swipe Left -> Next Day
-                                val currentIndex = uiState.scheduleDays.indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
-                                if (currentIndex >= 0 && currentIndex < uiState.scheduleDays.size - 1) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    HapticUtils.lightClick(view)
-                                    onDaySelected(uiState.scheduleDays[currentIndex + 1].dayIndex)
-                                    dragOffsetX = 0f
-                                }
-                            } else if (dragOffsetX > threshold) {
-                                // Swipe Right -> Previous Day
-                                val currentIndex = uiState.scheduleDays.indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
-                                if (currentIndex > 0) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    HapticUtils.lightClick(view)
-                                    onDaySelected(uiState.scheduleDays[currentIndex - 1].dayIndex)
-                                    dragOffsetX = 0f
-                                }
+                            val days = latestScheduleDays
+                            val currentSlot = days.indexOfFirst { it.dayIndex == latestSelectedDayIndex }
+                            val (nextSlot, remaining) = consumeHorizontalDayDragStep(
+                                accumulatedDragPx = dragOffsetX + dragAmount,
+                                thresholdPx = dayDragStepPx,
+                                currentSlotIndex = currentSlot,
+                                slotCount = days.size
+                            )
+                            dragOffsetX = remaining
+                            if (nextSlot != null) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                HapticUtils.lightClick(view)
+                                onDaySelected(days[nextSlot].dayIndex)
                             }
                         },
-                        onDragEnd = {
-                            dragOffsetX = 0f
-                        }
+                        onDragEnd = { dragOffsetX = 0f },
+                        onDragCancel = { dragOffsetX = 0f }
                     )
                 }
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 16.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Refined Compact Header Row
+            Column {
+                // Header Row (.wk-head)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(start = 6.dp, end = 6.dp, bottom = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
                             text = uiState.weekLabel,
                             fontFamily = PlusJakartaSansFontFamily,
-                            fontSize = 13.5.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A),
+                            color = weekInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(if (isDark) Color(0x1A60A5FA) else Color(0x120066FF))
-                                .border(
-                                    1.dp,
-                                    if (isDark) Color(0x3360A5FA) else Color(0x260066FF),
-                                    CircleShape
-                                )
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                                .background(weekChipBg)
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "$totalWeekClasses",
                                 fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 10.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color(0xFF93C5FD) else Color(0xFF0066FF),
+                                color = weekChipInk,
                                 maxLines = 1
                             )
                         }
                     }
 
+                    // Nav Buttons (.nav: optional Today + two 34x34 rounded-12 buttons)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -1181,14 +1229,9 @@ fun RoutineTab(
                         if (showTodayJump) {
                             Box(
                                 modifier = Modifier
-                                    .height(28.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDark) Color(0x263B82F6) else Color(0x140066FF))
-                                    .border(
-                                        1.dp,
-                                        if (isDark) Color(0x4060A5FA) else Color(0x330066FF),
-                                        CircleShape
-                                    )
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(weekChipBg)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         HapticUtils.lightClick(view)
@@ -1203,116 +1246,100 @@ fun RoutineTab(
                                 Text(
                                     text = "Today",
                                     fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 11.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                                    color = weekChipInk
                                 )
                             }
                         }
 
-                        // Unified Segmented < | > Week Switcher Capsule
-                        Row(
+                        Box(
                             modifier = Modifier
-                                .height(28.dp)
-                                .clip(CircleShape)
-                                .background(if (isDark) Color(0x14FFFFFF) else Color(0x0D0F172A))
-                                .border(
-                                    1.dp,
-                                    if (isDark) Color(0x24FFFFFF) else Color(0x1A0F172A),
-                                    CircleShape
-                                ),
-                            verticalAlignment = Alignment.CenterVertically
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, weekLine, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    HapticUtils.lightClick(view)
+                                    onNavigateWeek(-1)
+                                },
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 30.dp, height = 28.dp)
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        HapticUtils.lightClick(view)
-                                        onNavigateWeek(-1)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ChevronLeft,
-                                    contentDescription = "Prev week",
-                                    tint = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .width(1.dp)
-                                    .height(14.dp)
-                                    .background(if (isDark) Color(0x24FFFFFF) else Color(0x1A0F172A))
+                            Icon(
+                                imageVector = Icons.Default.ChevronLeft,
+                                contentDescription = "Previous week",
+                                tint = weekInk,
+                                modifier = Modifier.size(18.dp)
                             )
-                            Box(
-                                modifier = Modifier
-                                    .size(width = 30.dp, height = 28.dp)
-                                    .clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        HapticUtils.lightClick(view)
-                                        onNavigateWeek(1)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.ChevronRight,
-                                    contentDescription = "Next week",
-                                    tint = if (isDark) Color(0xFFCBD5E1) else Color(0xFF475569),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .border(1.dp, weekLine, RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    HapticUtils.lightClick(view)
+                                    onNavigateWeek(1)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = "Next week",
+                                tint = weekInk,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
 
-                // Zero-Reflow 7-Day Strip with Continuous Sliding Blue Pill
-                val selectedSlotIndex = uiState.scheduleDays
-                    .indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
-                    .coerceAtLeast(0)
-
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(66.dp)
-                ) {
-                    val dayCount = uiState.scheduleDays.size.coerceAtLeast(1)
-                    val slotWidth = maxWidth / dayCount
-                    val pillOffset by animateDpAsState(
-                        targetValue = slotWidth * selectedSlotIndex,
+                // 7-Day Grid (.days: 7 equal cols, 4dp gap, continuous sliding pill + -2dp lift)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val slotCount = uiState.scheduleDays.size.coerceAtLeast(1)
+                    val slotGap = 4.dp
+                    val slotWidth = ((maxWidth - slotGap * (slotCount - 1)) / slotCount).coerceAtLeast(0.dp)
+                    val selectedSlotIndex = uiState.scheduleDays
+                        .indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
+                        .coerceAtLeast(0)
+                    val targetPillOffset = computeDayStripPillOffsetDp(
+                        totalWidthDp = maxWidth.value,
+                        slotGapDp = slotGap.value,
+                        slotCount = slotCount,
+                        selectedSlotIndex = selectedSlotIndex
+                    ).dp
+                    val pillOffsetX by animateDpAsState(
+                        targetValue = targetPillOffset,
                         animationSpec = spring(
-                            dampingRatio = 0.85f,
-                            stiffness = 420f
+                            dampingRatio = 0.88f,
+                            stiffness = 220f
                         ),
-                        label = "weekStripSlidingPill"
+                        label = "weekDaySlidingPillOffset"
                     )
 
-                    // Sliding Glowing Active Day Pill
-                    Box(
-                        modifier = Modifier
-                            .offset(x = pillOffset)
-                            .width(slotWidth)
-                            .fillMaxHeight()
-                            .padding(horizontal = 2.dp)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = RoundedCornerShape(18.dp),
-                                ambientColor = Color(0x880066FF),
-                                spotColor = Color(0x880066FF)
+                    if (uiState.scheduleDays.isNotEmpty()) {
+                        Box(modifier = Modifier.matchParentSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = pillOffsetX, y = (-2).dp)
+                                    .width(slotWidth)
+                                    .fillMaxHeight()
+                                    .shadow(
+                                        elevation = 8.dp,
+                                        shape = RoundedCornerShape(18.dp),
+                                        ambientColor = weekAccent.copy(alpha = 0.45f),
+                                        spotColor = weekAccent.copy(alpha = 0.45f)
+                                    )
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(weekAccent)
                             )
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(activeDayPillBrush)
-                            .border(
-                                width = 1.dp,
-                                color = Color.White.copy(alpha = 0.25f),
-                                shape = RoundedCornerShape(18.dp)
-                            )
-                    )
+                        }
+                    }
 
-                    // 7 Equal Day Slots
                     Row(
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(slotGap),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         uiState.scheduleDays.forEach { day ->
@@ -1322,47 +1349,53 @@ fun RoutineTab(
                             val hasClasses = dayClasses.isNotEmpty()
                             val dotCount = dayClasses.size.coerceAtMost(3)
 
-                            val labelColor by animateColorAsState(
-                                targetValue = when {
-                                    isSelected -> Color.White.copy(alpha = 0.85f)
-                                    isToday -> if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
-                                    hasClasses -> if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
-                                    else -> if (isDark) Color(0xFF475569) else Color(0xFF94A3B8)
-                                },
-                                animationSpec = tween(180),
-                                label = "dayLabelColor_${day.dayIndex}"
+                            val liftY by animateDpAsState(
+                                targetValue = if (isSelected) (-2).dp else 0.dp,
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                                label = "dayLift_${day.dayIndex}"
+                            )
+                            val titleColor by animateColorAsState(
+                                targetValue = if (isSelected) Color.White.copy(alpha = 0.85f) else weekMute,
+                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                label = "dayTitleColor_${day.dayIndex}"
                             )
                             val dateColor by animateColorAsState(
                                 targetValue = when {
                                     isSelected -> Color.White
-                                    hasClasses -> if (isDark) Color(0xFFF1F5F9) else Color(0xFF0F172A)
-                                    else -> if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+                                    hasClasses -> weekInk
+                                    else -> weekMute
                                 },
-                                animationSpec = tween(180),
+                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
                                 label = "dayDateColor_${day.dayIndex}"
                             )
-                            val cellScale by animateFloatAsState(
-                                targetValue = if (isSelected) 1.04f else 1.0f,
-                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-                                label = "dayCellScale_${day.dayIndex}"
+                            val dotColor by animateColorAsState(
+                                targetValue = if (isSelected) Color.White else weekAccent,
+                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                label = "dayDotColor_${day.dayIndex}"
                             )
+                            val todayBorderAlpha by animateFloatAsState(
+                                targetValue = if (isToday && !isSelected) 1f else 0f,
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                                label = "todayBorder_${day.dayIndex}"
+                            )
+                            val titleShortName = remember(day.shortName) {
+                                day.shortName.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+                            }
 
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .fillMaxHeight()
-                                    .padding(horizontal = 2.dp)
+                                    .offset(y = liftY)
+                                    .clip(RoundedCornerShape(18.dp))
                                     .then(
-                                        if (isToday && !isSelected) {
-                                            Modifier
-                                                .clip(RoundedCornerShape(18.dp))
-                                                .border(
-                                                    width = 1.dp,
-                                                    color = if (isDark) Color(0x6660A5FA) else Color(0x550066FF),
-                                                    shape = RoundedCornerShape(18.dp)
-                                                )
+                                        if (todayBorderAlpha > 0.01f) {
+                                            Modifier.border(
+                                                1.5.dp,
+                                                weekAccent.copy(alpha = todayBorderAlpha),
+                                                RoundedCornerShape(18.dp)
+                                            )
                                         } else {
-                                            Modifier.clip(RoundedCornerShape(18.dp))
+                                            Modifier
                                         }
                                     )
                                     .clickable(
@@ -1374,34 +1407,30 @@ fun RoutineTab(
                                             HapticUtils.lightClick(view)
                                             onDaySelected(day.dayIndex)
                                         }
-                                    },
+                                    }
+                                    .padding(top = 10.dp, bottom = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Column(
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = cellScale
-                                        scaleY = cellScale
-                                    },
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
-                                        text = day.shortName,
+                                        text = titleShortName,
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = labelColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = titleColor,
                                         maxLines = 1
                                     )
                                     Text(
                                         text = day.dateNumber.toString(),
                                         fontFamily = PlusJakartaSansFontFamily,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 18.sp,
                                         fontWeight = if (isSelected || hasClasses) FontWeight.ExtraBold else FontWeight.SemiBold,
                                         color = dateColor,
                                         maxLines = 1
                                     )
-                                    // Class Density Micro-Dots (1-3 dots; empty height kept for alignment)
                                     Row(
                                         modifier = Modifier.height(5.dp),
                                         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1410,15 +1439,9 @@ fun RoutineTab(
                                         repeat(dotCount) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(4.dp)
+                                                    .size(5.dp)
                                                     .clip(CircleShape)
-                                                    .background(
-                                                        if (isSelected) {
-                                                            Color.White.copy(alpha = 0.9f)
-                                                        } else {
-                                                            if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
-                                                        }
-                                                    )
+                                                    .background(dotColor)
                                             )
                                         }
                                     }
@@ -1427,131 +1450,227 @@ fun RoutineTab(
                         }
                     }
                 }
+
+                // Dynamic Legend (.legend)
+                val selectedDayModel = uiState.scheduleDays.firstOrNull { it.dayIndex == uiState.selectedDayIndex }
+                val monthToken = remember(uiState.weekLabel) {
+                    uiState.weekLabel.trim().substringAfterLast(" ", "")
+                }
+                val legendText = if (selectedDayModel != null) {
+                    formatWeekDayLegend(
+                        dayShortName = selectedDayModel.shortName,
+                        dateNumber = selectedDayModel.dateNumber,
+                        monthLabel = monthToken,
+                        classCount = (uiState.classMap[selectedDayModel.dayIndex] ?: emptyList()).size
+                    )
+                } else {
+                    ""
+                }
+                Crossfade(
+                    targetState = legendText,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    label = "weekDayLegendCrossfade"
+                ) { animatedLegend ->
+                    if (animatedLegend.isNotBlank()) {
+                        Text(
+                            text = animatedLegend,
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = weekMute,
+                            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp)
+                        )
+                    }
+                }
             }
         }
 
-        // 6. SECTION HEADER ROW
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "${getDayFullName(selectedDay.shortName)} classes",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540)
+        // 6 & 7. DIRECTIONAL ANIMATED DAY HEADER + TIMELINE CLASS CARDS LIST
+        AnimatedContent(
+            targetState = uiState.selectedDayIndex,
+            transitionSpec = {
+                val direction = resolveDaySwitchDirection(
+                    scheduleDays = uiState.scheduleDays,
+                    initialDayIndex = initialState,
+                    targetDayIndex = targetState
                 )
-                Text(
-                    text = formatTimeRangeForDay(classesForSelectedDay),
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 13.sp,
-                    color = if (isDark) Color(0xFF6B7F9E) else Color(0xFF8898B0)
-                )
+                (fadeIn(animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)) { fullWidth ->
+                        direction * (fullWidth / 12)
+                    }).togetherWith(
+                    fadeOut(animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing)) +
+                        slideOutHorizontally(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)) { fullWidth ->
+                            -direction * (fullWidth / 16)
+                        }
+                ).using(SizeTransform(clip = false))
+            },
+            label = "RoutineSelectedDayContentTransition"
+        ) { animatedDayIndex ->
+            val sectionDay = uiState.scheduleDays.find { it.dayIndex == animatedDayIndex } ?: selectedDay
+            val sectionClasses = remember(uiState.classMap, animatedDayIndex) {
+                (uiState.classMap[animatedDayIndex] ?: emptyList()).sortedBy { startMinutes(it.timeSlot) }
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(if (isDark) Color(0x263B82F6) else Color(0x1A3B82F6))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = if (classesForSelectedDay.isNotEmpty()) "${classesForSelectedDay.size} ${if (classesForSelectedDay.size == 1) "class" else "classes"}" else "No classes",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF3B82F6)
-                )
-            }
-        }
-
-        // 7. TIMELINE CLASS CARDS LIST
-        if (classesForSelectedDay.isNotEmpty()) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                classesForSelectedDay.forEachIndexed { index, classModel ->
-                    val isLive = getClassTimingStatus(uiState.selectedDayIndex, classModel.timeSlot) == ClassTimingStatus.LIVE_NOW
-                    val isInspection = LocalInspectionMode.current
-                    val savedColor = classModel.colorIndex ?: remember(classModel.id, classModel.courseName, isInspection) {
-                        if (isInspection) null else RoutineRepository(context).getClassAccentColor(classModel.id, classModel.courseName)
+                // 6. SECTION HEADER ROW
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "${getDayFullName(sectionDay.shortName)} classes",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540)
+                        )
+                        Text(
+                            text = formatTimeRangeForDay(sectionClasses),
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 13.sp,
+                            color = if (isDark) Color(0xFF6B7F9E) else Color(0xFF8898B0)
+                        )
                     }
-                    val colorVariant = if (isLive) {
-                        CardColorVariant.GREEN
-                    } else if (savedColor != null) {
-                        CardColorVariant.forPaletteIndex(savedColor)
-                    } else {
-                        CardColorVariant.forCourse(classModel.courseName, isLive = false)
-                    }
-                    val isLastItem = index == classesForSelectedDay.size - 1
 
-                    TimelineRowItem(
-                        classModel = classModel,
-                        dayIndex = uiState.selectedDayIndex,
-                        colorVariant = colorVariant,
-                        isLastItem = isLastItem,
-                        currentTimeMillis = currentTimeMillis,
-                        onAttendanceChanged = { target ->
-                            onToggleAttendance(classModel.id, target, uiState.selectedDayIndex)
-                        },
-                        onEditClick = {
-                            onOpenEditClass(classModel, uiState.selectedDayIndex)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (sectionClasses.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0x1F3B82F6) else Color(0x140066FF))
+                                    .border(1.dp, if (isDark) Color(0x3360A5FA) else Color(0x280066FF), CircleShape)
+                                    .clickable {
+                                        val dayFull = getDayFullName(sectionDay.shortName)
+                                        val shareText = formatDayRoutineShareText(dayFull, sectionClasses)
+                                        try {
+                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            context.startActivity(Intent.createChooser(sendIntent, "Share $dayFull Routine"))
+                                        } catch (_: Exception) {
+                                            onShowToast("Unable to share routine")
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share day routine",
+                                    tint = Color(0xFF3B82F6),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (isDark) Color(0x263B82F6) else Color(0x1A3B82F6))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (sectionClasses.isNotEmpty()) "${sectionClasses.size} ${if (sectionClasses.size == 1) "class" else "classes"}" else "No classes",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF3B82F6)
+                            )
+                        }
+                    }
+                }
+
+                // 7. TIMELINE CLASS CARDS LIST
+                if (sectionClasses.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        sectionClasses.forEachIndexed { index, classModel ->
+                            val isLive = getClassTimingStatus(animatedDayIndex, classModel.timeSlot) == ClassTimingStatus.LIVE_NOW
+                            val isInspection = LocalInspectionMode.current
+                            val savedColor = classModel.colorIndex ?: remember(classModel.id, classModel.courseName, isInspection) {
+                                if (isInspection) null else RoutineRepository(context).getClassAccentColor(classModel.id, classModel.courseName)
+                            }
+                            val colorVariant = if (isLive) {
+                                CardColorVariant.GREEN
+                            } else if (savedColor != null) {
+                                CardColorVariant.forPaletteIndex(savedColor)
+                            } else {
+                                CardColorVariant.forCourse(classModel.courseName, isLive = false)
+                            }
+                            val isLastItem = index == sectionClasses.size - 1
+
+                            TimelineRowItem(
+                                classModel = classModel,
+                                dayIndex = animatedDayIndex,
+                                colorVariant = colorVariant,
+                                isLastItem = isLastItem,
+                                currentTimeMillis = currentTimeMillis,
+                                onAttendanceChanged = { target ->
+                                    onToggleAttendance(classModel.id, target, animatedDayIndex)
+                                },
+                                onEditClick = {
+                                    onOpenEditClass(classModel, animatedDayIndex)
+                                }
+                            )
+                        }
+                    }
+                } else if (isOverallRoutineEmpty) {
+                    // EMPTY STATE 2 — No routine at all (Onboarding)
+                    RoutineOnboardingEmptyCard(
+                        isDark = isDark,
+                        onScanCamera = onScanCameraClick,
+                        onChooseGallery = onChooseGalleryClick,
+                        onAddManually = onOpenAddClass
+                    )
+                } else {
+                    // EMPTY STATE 1 — Off-day with Next Active Day Preview
+                    val nextPreview = remember(uiState.classMap, animatedDayIndex, uiState.scheduleDays) {
+                        var result: Triple<Int, String, Pair<Int, ClassModel>>? = null
+                        for (step in 1..6) {
+                            val candidateIdx = (animatedDayIndex + step) % 7
+                            val classes = (uiState.classMap[candidateIdx] ?: emptyList()).sortedBy { startMinutes(it.timeSlot) }
+                            if (classes.isNotEmpty()) {
+                                val nextDayObj = uiState.scheduleDays.find { it.dayIndex == candidateIdx }
+                                val dName = nextDayObj?.shortName?.let { getDayFullName(it) } ?: "Next Day"
+                                result = Triple(candidateIdx, dName, Pair(classes.size, classes.first()))
+                                break
+                            }
+                        }
+                        result
+                    }
+                    val nextDayIdxFound = nextPreview?.first
+                    val firstClass = nextPreview?.third?.second
+                    val firstTime = firstClass?.timeSlot?.split("-", "–")?.firstOrNull()?.trim()
+                    val firstCourse = firstClass?.courseName?.let {
+                        if (it.contains("(")) it.substringBefore("(").trim() else it
+                    }
+
+                    RoutineDayEmptyCard(
+                        isDark = isDark,
+                        dayName = getDayFullName(sectionDay.shortName),
+                        nextDayName = nextPreview?.second,
+                        nextDayClassCount = nextPreview?.third?.first ?: 0,
+                        nextDayFirstTime = firstTime,
+                        nextDayFirstCourse = firstCourse,
+                        onJumpToNextDay = nextDayIdxFound?.let { targetIdx ->
+                            { onDaySelected(targetIdx) }
+                        },
+                        onAddClass = onOpenAddClass
                     )
                 }
             }
-        } else if (isOverallRoutineEmpty) {
-            // EMPTY STATE 2 — No routine at all (Onboarding)
-            RoutineOnboardingEmptyCard(
-                isDark = isDark,
-                onScanCamera = onScanCameraClick,
-                onChooseGallery = onChooseGalleryClick,
-                onAddManually = onOpenAddClass
-            )
-        } else {
-            // EMPTY STATE 1 — Off-day with Next Active Day Preview
-            var nextDayIdxFound by remember { mutableStateOf<Int?>(null) }
-            val nextPreview = remember(uiState.classMap, uiState.selectedDayIndex, uiState.scheduleDays) {
-                val currentDay = uiState.selectedDayIndex
-                var result: Triple<Int, String, Pair<Int, ClassModel>>? = null
-                for (step in 1..6) {
-                    val candidateIdx = (currentDay + step) % 7
-                    val classes = (uiState.classMap[candidateIdx] ?: emptyList()).sortedBy { startMinutes(it.timeSlot) }
-                    if (classes.isNotEmpty()) {
-                        val nextDayObj = uiState.scheduleDays.find { it.dayIndex == candidateIdx }
-                        val dName = nextDayObj?.shortName?.let { getDayFullName(it) } ?: "Next Day"
-                        result = Triple(candidateIdx, dName, Pair(classes.size, classes.first()))
-                        break
-                    }
-                }
-                result
-            }
-            nextDayIdxFound = nextPreview?.first
-
-            val firstClass = nextPreview?.third?.second
-            val firstTime = firstClass?.timeSlot?.split("-", "–")?.firstOrNull()?.trim()
-            val firstCourse = firstClass?.courseName?.let {
-                if (it.contains("(")) it.substringBefore("(").trim() else it
-            }
-
-            RoutineDayEmptyCard(
-                isDark = isDark,
-                dayName = getDayFullName(selectedDay.shortName),
-                nextDayName = nextPreview?.second,
-                nextDayClassCount = nextPreview?.third?.first ?: 0,
-                nextDayFirstTime = firstTime,
-                nextDayFirstCourse = firstCourse,
-                onJumpToNextDay = nextDayIdxFound?.let { targetIdx ->
-                    { onDaySelected(targetIdx) }
-                },
-                onAddClass = onOpenAddClass
-            )
         }
 
         Spacer(modifier = Modifier.height(80.dp))
@@ -1565,7 +1684,6 @@ fun RoutineTab(
             sheetState = sheetState,
             containerColor = if (isDark) Color(0xFF0A0E1A) else Color(0xFFF3F6FC),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            windowInsets = WindowInsets(0, 0, 0, 0),
             dragHandle = {
                 Box(
                     modifier = Modifier
@@ -1589,6 +1707,8 @@ fun RoutineTab(
                 onUpdateClass = onUpdateClass,
                 onDeleteSingleClass = onDeleteSingleClass,
                 onRevertClass = onRevertClass,
+                onToggleCancelClassToday = onToggleCancelClassToday,
+                onDuplicateClassToDay = onDuplicateClassToDay,
                 onScanCamera = onScanCameraClick,
                 onChooseGallery = onChooseGalleryClick,
                 onDeleteRoutine = {
@@ -1920,18 +2040,24 @@ private fun TimelineRowItem(
             )
         }
 
-        // 3. Class Card
+        // 3. Class Card (Crisp Elevated White on Sky Canvas in Light Mode)
         Box(
             modifier = Modifier
                 .weight(1f)
                 .padding(bottom = 12.dp)
+                .shadow(
+                    elevation = if (isDark) 6.dp else 6.dp,
+                    shape = RoundedCornerShape(18.dp),
+                    ambientColor = if (isDark) Color(0x55000000) else Color(0x180284C7),
+                    spotColor = if (isDark) Color(0x55000000) else Color(0x140F172A)
+                )
                 .clip(RoundedCornerShape(18.dp))
                 .background(
-                    if (isDark) colorVariant.cardBgDark else colorVariant.cardBgLight
+                    if (isDark) colorVariant.cardBgDark else Color.White
                 )
                 .border(
                     width = 1.dp,
-                    color = if (isDark) colorVariant.borderDark else colorVariant.borderLight,
+                    color = if (isDark) colorVariant.borderDark else Color(0xFFD9E9F9),
                     shape = RoundedCornerShape(18.dp)
                 )
         ) {
@@ -2063,7 +2189,12 @@ private fun TimelineRowItem(
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 17.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540),
+                                color = if (classModel.isCancelledToday) {
+                                    if (isDark) Color(0xFF64748B) else Color(0xFF94A3B8)
+                                } else if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540),
+                                textDecoration = if (classModel.isCancelledToday) {
+                                    androidx.compose.ui.text.style.TextDecoration.LineThrough
+                                } else null,
                                 lineHeight = 22.sp
                             )
                             if (facultyPart.isNotBlank()) {
@@ -2081,6 +2212,42 @@ private fun TimelineRowItem(
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isDark) badgeColor else colorVariant.heroAccentColor
+                                    )
+                                }
+                            }
+                            if (classModel.classType.equals("Lab", ignoreCase = true) || classModel.classType.equals("Online", ignoreCase = true)) {
+                                val isOnline = classModel.classType.equals("Online", ignoreCase = true)
+                                val typeColor = if (isOnline) Color(0xFF0284C7) else Color(0xFF7C3AED)
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(typeColor.copy(alpha = if (isDark) 0.22f else 0.12f))
+                                        .border(1.dp, typeColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = classModel.classType,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) typeColor.copy(alpha = 0.95f) else typeColor
+                                    )
+                                }
+                            }
+                            if (classModel.isCancelledToday) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (isDark) Color(0x26EF4444) else Color(0x18DC2626))
+                                        .border(1.dp, if (isDark) Color(0x44EF4444) else Color(0x33DC2626), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp)
+                                ) {
+                                    Text(
+                                        text = "Cancelled",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
                                     )
                                 }
                             }
@@ -2129,42 +2296,34 @@ private fun TimelineRowItem(
                         }
                     }
 
-                    // Room Subtitle
-                    Text(
-                        text = if (classModel.room.startsWith("Room", ignoreCase = true)) classModel.room else "Room ${classModel.room}",
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 13.sp,
-                        color = if (isDark) Color(0xFF6B7F9E) else Color(0xFF8898B0)
-                    )
-
                     // Tags Row (Room & Duration)
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(vertical = 2.dp)
+                        modifier = Modifier.padding(top = 2.dp, bottom = 2.dp)
                     ) {
                         // Room Tag
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0D000000))
-                                .border(1.dp, if (isDark) Color(0x12FFFFFF) else Color(0x0A000000), RoundedCornerShape(20.dp))
-                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                                .background(if (isDark) Color(0x1AFFFFFF) else Color(0xFFF0F7FF))
+                                .border(1.dp, if (isDark) Color(0x18FFFFFF) else Color(0xFFD6E8FA), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 9.dp, vertical = 3.5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Home,
                                 contentDescription = null,
-                                tint = if (isDark) Color(0xFF8898B0) else Color(0xFF6B7F9E),
-                                modifier = Modifier.size(11.dp)
+                                tint = if (isDark) Color(0xFF93C5FD) else Color(0xFF0284C7),
+                                modifier = Modifier.size(11.5.dp)
                             )
                             Text(
-                                text = extractCleanRoomNumber(classModel.room),
+                                text = "Room ${extractCleanRoomNumber(classModel.room)}",
                                 fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isDark) Color(0xFF8898B0) else Color(0xFF6B7F9E)
+                                color = if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
                             )
                         }
 
@@ -2172,32 +2331,105 @@ private fun TimelineRowItem(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (isDark) Color(0x1AFFFFFF) else Color(0x0D000000))
-                                .border(1.dp, if (isDark) Color(0x12FFFFFF) else Color(0x0A000000), RoundedCornerShape(20.dp))
-                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                                .background(if (isDark) Color(0x1AFFFFFF) else Color(0xFFF8FAFC))
+                                .border(1.dp, if (isDark) Color(0x14FFFFFF) else Color(0xFFE2E8F0), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 9.dp, vertical = 3.5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AccessTime,
                                 contentDescription = null,
-                                tint = if (isDark) Color(0xFF8898B0) else Color(0xFF6B7F9E),
-                                modifier = Modifier.size(11.dp)
+                                tint = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
+                                modifier = Modifier.size(11.5.dp)
                             )
                             Text(
                                 text = "Ends ${timeRange.endHour} ${timeRange.endAmPm} · ${parseClassDuration(classModel.timeSlot)}",
                                 fontFamily = PlusJakartaSansFontFamily,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isDark) Color(0xFF8898B0) else Color(0xFF6B7F9E)
+                                color = if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B)
                             )
                         }
                     }
 
-                    // Attendance Self-Tracking Bar (Always Unlocked & Interactive)
+                    // Per-class Reminder Note / Alarm Badge / Online Join Link
+                    val hasOnlineJoin = classModel.classType.equals("Online", ignoreCase = true) &&
+                        classModel.meetingLink.startsWith("https://", ignoreCase = true)
+                    val hasReminderBadge = classModel.reminderMinutes != null || classModel.reminderNote.isNotBlank()
+                    if (hasOnlineJoin || hasReminderBadge) {
+                        val cardContext = LocalContext.current
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(top = 2.dp)
+                        ) {
+                            if (classModel.reminderMinutes != null) {
+                                val isMuted = classModel.reminderMinutes == 0
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(if (isMuted) Color(0x1464748B) else Color(0x160284C7))
+                                        .padding(horizontal = 8.dp, vertical = 2.5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isMuted) Icons.Default.NotificationsOff else Icons.Default.Notifications,
+                                        contentDescription = null,
+                                        tint = if (isMuted) Color(0xFF64748B) else Color(0xFF0284C7),
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = if (isMuted) "Muted" else "${classModel.reminderMinutes}m alert",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (isMuted) Color(0xFF64748B) else Color(0xFF0284C7)
+                                    )
+                                }
+                            }
+                            if (classModel.reminderNote.isNotBlank()) {
+                                Text(
+                                    text = "Note: ${classModel.reminderNote}",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = if (isDark) Color(0xFFFBBF24) else Color(0xFFB45309),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
+                            if (hasOnlineJoin) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color(0xFF0284C7))
+                                        .clickable {
+                                            try {
+                                                cardContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(classModel.meetingLink)))
+                                            } catch (_: Exception) {}
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                                ) {
+                                    Text(
+                                        text = "Join",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Attendance Self-Tracking Bar (hidden when class is cancelled today)
                     val isAttended = classModel.attendanceState == "attended"
                     val isMissed = classModel.attendanceState == "missed"
 
+                    if (!classModel.isCancelledToday) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
@@ -2208,15 +2440,22 @@ private fun TimelineRowItem(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(32.dp)
+                                .height(33.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (isAttended) Color(0xFF10B981)
-                                    else if (isDark) Color(0x1F10B981) else Color(0x1410B981)
+                                    when {
+                                        isAttended -> Color(0xFF059669)
+                                        isDark -> Color(0x14FFFFFF)
+                                        else -> Color(0xFFF8FAFC)
+                                    }
                                 )
                                 .border(
                                     width = if (isAttended) 1.5.dp else 1.dp,
-                                    color = if (isAttended) Color(0xFF10B981) else Color(0x4010B981),
+                                    color = when {
+                                        isAttended -> Color(0xFF059669)
+                                        isDark -> Color(0x24FFFFFF)
+                                        else -> Color(0xFFDCE6F2)
+                                    },
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
@@ -2232,7 +2471,7 @@ private fun TimelineRowItem(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "Attended",
-                                    tint = if (isAttended) Color.White else Color(0xFF10B981),
+                                    tint = if (isAttended) Color.White else if (isDark) Color(0xFF34D399) else Color(0xFF059669),
                                     modifier = Modifier.size(13.5.dp)
                                 )
                                 Text(
@@ -2240,7 +2479,7 @@ private fun TimelineRowItem(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = if (isAttended) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isAttended) Color.White else Color(0xFF10B981)
+                                    color = if (isAttended) Color.White else if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
                                 )
                             }
                         }
@@ -2249,15 +2488,22 @@ private fun TimelineRowItem(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(32.dp)
+                                .height(33.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (isMissed) Color(0xFFEF4444)
-                                    else if (isDark) Color(0x1FEF4444) else Color(0x12EF4444)
+                                    when {
+                                        isMissed -> Color(0xFFE11D48)
+                                        isDark -> Color(0x14FFFFFF)
+                                        else -> Color(0xFFF8FAFC)
+                                    }
                                 )
                                 .border(
                                     width = if (isMissed) 1.5.dp else 1.dp,
-                                    color = if (isMissed) Color(0xFFEF4444) else Color(0x40EF4444),
+                                    color = when {
+                                        isMissed -> Color(0xFFE11D48)
+                                        isDark -> Color(0x24FFFFFF)
+                                        else -> Color(0xFFDCE6F2)
+                                    },
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
@@ -2273,7 +2519,7 @@ private fun TimelineRowItem(
                                 Icon(
                                     imageVector = Icons.Default.Close,
                                     contentDescription = "Missed",
-                                    tint = if (isMissed) Color.White else Color(0xFFEF4444),
+                                    tint = if (isMissed) Color.White else if (isDark) Color(0xFFFB7185) else Color(0xFFE11D48),
                                     modifier = Modifier.size(13.5.dp)
                                 )
                                 Text(
@@ -2281,10 +2527,11 @@ private fun TimelineRowItem(
                                     fontFamily = PlusJakartaSansFontFamily,
                                     fontSize = 12.sp,
                                     fontWeight = if (isMissed) FontWeight.Bold else FontWeight.SemiBold,
-                                    color = if (isMissed) Color.White else Color(0xFFEF4444)
+                                    color = if (isMissed) Color.White else if (isDark) Color(0xFFCBD5E1) else Color(0xFF334155)
                                 )
                             }
                         }
+                    }
                     }
                 }
             }
@@ -2295,6 +2542,195 @@ private fun TimelineRowItem(
 // ══════════════════════════════════════════════════════════════
 // HELPER DATA & FUNCTIONS
 // ══════════════════════════════════════════════════════════════
+internal fun formatDayRoutineShareText(dayName: String, classes: List<ClassModel>): String {
+    if (classes.isEmpty()) return "$dayName Routine: No classes scheduled."
+    val sb = StringBuilder()
+    sb.append("$dayName Routine (${classes.size} ${if (classes.size == 1) "class" else "classes"}):\n")
+    classes.forEachIndexed { idx, cls ->
+        val cleanRoom = extractCleanRoomNumber(cls.room)
+        val statusSuffix = if (cls.isCancelledToday) " [CANCELLED]" else ""
+        val typeSuffix = if (!cls.classType.equals("Theory", ignoreCase = true)) " [${cls.classType}]" else ""
+        sb.append("${idx + 1}. ${cls.courseName}$typeSuffix · ${cls.timeSlot} · Room $cleanRoom$statusSuffix\n")
+    }
+    return sb.toString().trim()
+}
+
+internal fun formatSingleClassShareText(dayName: String, cls: ClassModel): String {
+    val cleanRoom = extractCleanRoomNumber(cls.room)
+    val typeSuffix = if (!cls.classType.equals("Theory", ignoreCase = true)) " (${cls.classType})" else ""
+    val linkPart = if (cls.meetingLink.startsWith("https://", ignoreCase = true)) "\nJoin: ${cls.meetingLink}" else ""
+    val notePart = if (cls.reminderNote.isNotBlank()) "\nNote: ${cls.reminderNote}" else ""
+    val statusPart = if (cls.isCancelledToday) " [CANCELLED TODAY]" else ""
+    return "$dayName Class: ${cls.courseName}$typeSuffix$statusPart\nTime: ${cls.timeSlot}\nRoom: $cleanRoom$notePart$linkPart"
+}
+
+internal fun findConflictingClass(
+    dayClasses: List<ClassModel>,
+    timeSlot: String,
+    excludeClassId: String? = null
+): ClassModel? {
+    val parsedStart = startMinutes(timeSlot)
+    val parsedEnd = endMinutes(timeSlot)
+    if (!(timeSlot.contains("-") || timeSlot.contains("–")) || parsedStart !in 0..1440 || parsedEnd !in 0..1440 || parsedStart >= parsedEnd) {
+        return null
+    }
+    return dayClasses.firstOrNull { existing ->
+        if (excludeClassId != null && existing.id == excludeClassId) return@firstOrNull false
+        val exStart = startMinutes(existing.timeSlot)
+        val exEnd = endMinutes(existing.timeSlot)
+        parsedStart < exEnd && parsedEnd > exStart
+    }
+}
+
+internal fun heroGradientForVariant(variant: CardColorVariant): Triple<Color, Color, Color> {
+    return when (variant) {
+        CardColorVariant.BLUE -> Triple(Color(0xFF0284C7), Color(0xFF38BDF8), Color(0x590284C7))   // Sapphire Sky
+        CardColorVariant.GREEN -> Triple(Color(0xFF0D9488), Color(0xFF2DD4BF), Color(0x590D9488))  // Jade Teal
+        CardColorVariant.AMBER -> Triple(Color(0xFFEA580C), Color(0xFFFB923C), Color(0x59EA580C))  // Sunset Coral
+        CardColorVariant.PURPLE -> Triple(Color(0xFF4F46E5), Color(0xFF818CF8), Color(0x594F46E5)) // Royal Indigo
+        CardColorVariant.ROSE -> Triple(Color(0xFFBE185D), Color(0xFFF472B6), Color(0x59BE185D))   // Velvet Rose
+        CardColorVariant.CYAN -> Triple(Color(0xFF7C3AED), Color(0xFFC084FC), Color(0x597C3AED))   // Electric Orchid
+    }
+}
+
+internal data class HeroRingDisplay(
+    val topText: String,
+    val subText: String,
+    val progress: Float
+)
+
+internal fun computeHeroRingDisplay(
+    statusPill: String,
+    statusLabel: String,
+    isLive: Boolean,
+    liveProgress: Float?,
+    hasClass: Boolean
+): HeroRingDisplay {
+    if (!hasClass) {
+        return HeroRingDisplay(topText = "—", subText = "", progress = 0f)
+    }
+    if (isLive && liveProgress != null) {
+        val pct = (liveProgress * 100).toInt().coerceIn(1, 100)
+        return HeroRingDisplay(topText = "$pct%", subText = "live", progress = liveProgress.coerceIn(0.06f, 1f))
+    }
+    val lowerPill = statusPill.lowercase(Locale.ROOT)
+    val lowerLabel = statusLabel.lowercase(Locale.ROOT)
+    if (lowerPill.contains("done") || lowerPill.contains("completed") || lowerLabel.contains("completed")) {
+        return HeroRingDisplay(topText = "Done", subText = "", progress = 1f)
+    }
+    if (lowerPill.contains("past") || lowerPill.contains("ended") || lowerLabel.startsWith("past")) {
+        return HeroRingDisplay(topText = "Ended", subText = "", progress = 1f)
+    }
+    val dmMatch = Regex("""(\d+)\s*d(?:\s*(\d+)\s*h)?""", RegexOption.IGNORE_CASE).find(statusPill)
+    if (dmMatch != null) {
+        val days = dmMatch.groupValues[1].toIntOrNull() ?: 0
+        val hours = dmMatch.groupValues[2].toIntOrNull() ?: 0
+        val totalHours = days * 24 + hours
+        val progress = (1f - (totalHours / 168f)).coerceIn(0.15f, 0.85f)
+        return HeroRingDisplay(
+            topText = "${days}d",
+            subText = if (hours > 0) "${hours}h" else "left",
+            progress = progress
+        )
+    }
+    val hmMatch = Regex("""(\d+)\s*h(?:\s*(\d+)\s*m)?""", RegexOption.IGNORE_CASE).find(statusPill)
+    if (hmMatch != null) {
+        val hours = hmMatch.groupValues[1].toIntOrNull() ?: 0
+        val mins = hmMatch.groupValues[2].toIntOrNull() ?: 0
+        val totalMins = hours * 60 + mins
+        val progress = (1f - (totalMins / 720f)).coerceIn(0.15f, 0.92f)
+        return HeroRingDisplay(
+            topText = "${hours}h",
+            subText = if (mins > 0) "${mins}m" else "",
+            progress = progress
+        )
+    }
+    val mMatch = Regex("""(\d+)\s*m""", RegexOption.IGNORE_CASE).find(statusPill)
+    if (mMatch != null) {
+        val mins = mMatch.groupValues[1].toIntOrNull() ?: 0
+        val progress = (1f - (mins / 120f)).coerceIn(0.35f, 0.96f)
+        return HeroRingDisplay(topText = "${mins}m", subText = "left", progress = progress)
+    }
+    if (lowerLabel.contains("scheduled")) {
+        return HeroRingDisplay(topText = "Soon", subText = "", progress = 0.25f)
+    }
+    return HeroRingDisplay(topText = "Ready", subText = "", progress = 0.65f)
+}
+
+internal fun formatWeekDayLegend(
+    dayShortName: String,
+    dateNumber: Int,
+    monthLabel: String,
+    classCount: Int
+): String {
+    val cleanDay = dayShortName.trim().lowercase(Locale.ROOT)
+        .replaceFirstChar { it.titlecase(Locale.ROOT) }
+    val dateSuffix = if (monthLabel.isNotBlank()) "$cleanDay $dateNumber $monthLabel" else "$cleanDay $dateNumber"
+    return if (classCount > 0) {
+        val noun = if (classCount == 1) "class" else "classes"
+        "$classCount $noun on $dateSuffix"
+    } else {
+        "No classes on $dateSuffix"
+    }
+}
+
+internal fun computeDayStripPillOffsetDp(
+    totalWidthDp: Float,
+    slotGapDp: Float,
+    slotCount: Int,
+    selectedSlotIndex: Int
+): Float {
+    if (slotCount <= 0 || totalWidthDp <= 0f) return 0f
+    val safeGap = slotGapDp.coerceAtLeast(0f)
+    val safeIndex = selectedSlotIndex.coerceIn(0, slotCount - 1)
+    val slotWidth = ((totalWidthDp - safeGap * (slotCount - 1)) / slotCount).coerceAtLeast(0f)
+    return (slotWidth + safeGap) * safeIndex
+}
+
+internal fun resolveDaySwitchDirection(
+    scheduleDays: List<DayModel>,
+    initialDayIndex: Int,
+    targetDayIndex: Int
+): Int {
+    val initialSlot = scheduleDays.indexOfFirst { it.dayIndex == initialDayIndex }
+    val targetSlot = scheduleDays.indexOfFirst { it.dayIndex == targetDayIndex }
+    return if (initialSlot >= 0 && targetSlot >= 0) {
+        if (targetSlot >= initialSlot) 1 else -1
+    } else if (targetDayIndex >= initialDayIndex) {
+        1
+    } else {
+        -1
+    }
+}
+
+internal fun consumeHorizontalDayDragStep(
+    accumulatedDragPx: Float,
+    thresholdPx: Float,
+    currentSlotIndex: Int,
+    slotCount: Int
+): Pair<Int?, Float> {
+    if (thresholdPx <= 0f || slotCount <= 1 || currentSlotIndex !in 0 until slotCount) {
+        return null to 0f
+    }
+    return when {
+        accumulatedDragPx <= -thresholdPx -> {
+            if (currentSlotIndex < slotCount - 1) {
+                (currentSlotIndex + 1) to (accumulatedDragPx + thresholdPx)
+            } else {
+                null to 0f
+            }
+        }
+        accumulatedDragPx >= thresholdPx -> {
+            if (currentSlotIndex > 0) {
+                (currentSlotIndex - 1) to (accumulatedDragPx - thresholdPx)
+            } else {
+                null to 0f
+            }
+        }
+        else -> null to accumulatedDragPx
+    }
+}
+
 private data class UpNextInfo(
     val classModel: ClassModel? = null,
     val nextClassModel: ClassModel? = null,
@@ -2465,7 +2901,7 @@ private fun getUpNextClassInfo(uiState: StudentPortalUiState, currentTimeMillis:
 
     val todayIdx = getTodayDayIndex()
     val selectedIdx = uiState.selectedDayIndex
-    val isTodaySelected = selectedIdx == todayIdx
+    val isTodaySelected = uiState.currentWeekOffset == 0 && selectedIdx == todayIdx
 
     val cal = Calendar.getInstance().apply { timeInMillis = currentTimeMillis }
     val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
@@ -2601,10 +3037,34 @@ private fun getUpNextClassInfo(uiState: StudentPortalUiState, currentTimeMillis:
 
         val firstClass = selectedClasses.first()
         val variant = firstClass.colorIndex?.let { CardColorVariant.forPaletteIndex(it) } ?: CardColorVariant.forCourse(firstClass.courseName, isLive = false)
+        val dayDelta = (uiState.currentWeekOffset * 7) + (selectedIdx - todayIdx)
+        val firstStartMins = startMinutes(firstClass.timeSlot)
+        val remainingMins = (dayDelta * 1440) + firstStartMins - currentMinutes
+        val isPastDay = dayDelta < 0 || (dayDelta == 0 && remainingMins < 0)
+        val scheduledLabel = if (isPastDay) {
+            "PAST · ${dayName.uppercase(Locale.ROOT)}"
+        } else {
+            "SCHEDULED FOR ${dayName.uppercase(Locale.ROOT)}"
+        }
+        val scheduledPill = when {
+            isPastDay -> "Ended"
+            remainingMins >= 1440 -> {
+                val days = remainingMins / 1440
+                val remHours = (remainingMins % 1440) / 60
+                if (remHours > 0) "Starts in ${days}d ${remHours}h" else "Starts in ${days}d"
+            }
+            remainingMins >= 60 -> {
+                val hours = remainingMins / 60
+                val mins = remainingMins % 60
+                if (mins > 0) "Starts in ${hours}h ${mins}m" else "Starts in ${hours}h"
+            }
+            remainingMins > 0 -> "Starts in ${remainingMins}m"
+            else -> "Soon"
+        }
         return UpNextInfo(
             classModel = firstClass,
-            statusLabel = "SCHEDULED FOR ${dayName.uppercase(Locale.ROOT)}",
-            statusPill = "${selectedClasses.size} ${if (selectedClasses.size == 1) "class" else "classes"}",
+            statusLabel = scheduledLabel,
+            statusPill = scheduledPill,
             isHappeningNow = false,
             roomBadgeTitle = "ROOM",
             roomBadgeValue = extractCleanRoomNumber(firstClass.room),
@@ -2644,7 +3104,7 @@ private fun extractCleanRoomNumber(room: String): String {
     return clean.ifEmpty { "TBA" }
 }
 
-private enum class CardColorVariant(
+internal enum class CardColorVariant(
     val dotColor: Color,
     val segmentColor: Color,
     val gradientColors: List<Color>,
@@ -2750,6 +3210,7 @@ private enum class CardColorVariant(
                 2 -> AMBER
                 3 -> PURPLE
                 4 -> ROSE
+                5 -> CYAN
                 else -> BLUE
             }
         }
@@ -2779,10 +3240,12 @@ private fun AddClassBottomSheetContent(
     existingClasses: List<ClassModel> = emptyList(),
     classMap: Map<Int, List<ClassModel>> = emptyMap(),
     editingClass: ClassModel? = null,
-    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int) -> Unit,
-    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
+    onAddClass: (courseName: String, timeSlot: String, room: String, colorIndex: Int, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit,
+    onUpdateClass: (originalClass: ClassModel, courseName: String, timeSlot: String, room: String, targetDayIndex: Int, colorIndex: Int, isReschedule: Boolean, reminderMinutes: Int?, reminderNote: String, classType: String, meetingLink: String) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> },
     onDeleteSingleClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
     onRevertClass: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onToggleCancelClassToday: (classModel: ClassModel, dayIndex: Int) -> Unit = { _, _ -> },
+    onDuplicateClassToDay: (classModel: ClassModel, targetDayIndex: Int) -> Unit = { _, _ -> },
     onScanCamera: () -> Unit,
     onChooseGallery: () -> Unit,
     onDeleteRoutine: () -> Unit,
@@ -2833,17 +3296,26 @@ private fun AddClassBottomSheetContent(
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showSingleDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showDeleteOptionsDialog by remember { mutableStateOf(false) }
-    var selectedAccentIndex by remember(editingClass) { mutableStateOf(initialColor.coerceIn(0, 4)) }
+    var selectedAccentIndex by remember(editingClass) { mutableStateOf(initialColor.coerceIn(0, 5)) }
+    val initialReminderMinutes = remember(editingClass) { editingClass?.reminderMinutes }
+    val initialReminderNote = remember(editingClass) { editingClass?.reminderNote ?: "" }
+    val initialClassType = remember(editingClass) { editingClass?.classType?.ifBlank { "Theory" } ?: "Theory" }
+    val initialMeetingLink = remember(editingClass) { editingClass?.meetingLink ?: "" }
+    var reminderMinutes by remember(editingClass) { mutableStateOf(initialReminderMinutes) }
+    var reminderNote by remember(editingClass) { mutableStateOf(initialReminderNote) }
+    var classType by remember(editingClass) { mutableStateOf(initialClassType) }
+    var meetingLink by remember(editingClass) { mutableStateOf(initialMeetingLink) }
     val sheetScrollState = rememberScrollState()
     val isDark = LocalIsDarkTheme.current
 
     val accentPalettes = remember {
         listOf(
-            listOf(Color(0xFF3B82F6), Color(0xFF6366F1)), // Electric Blue / Indigo
-            listOf(Color(0xFF10B981), Color(0xFF059669)), // Emerald Green
-            listOf(Color(0xFFF59E0B), Color(0xFFEA580C)), // Amber Orange
-            listOf(Color(0xFF8B5CF6), Color(0xFF7C3AED)), // Royal Violet
-            listOf(Color(0xFFF43F5E), Color(0xFFE11D48))  // Coral Rose
+            listOf(Color(0xFF0284C7), Color(0xFF38BDF8)), // Sapphire Sky
+            listOf(Color(0xFF0D9488), Color(0xFF2DD4BF)), // Jade Teal
+            listOf(Color(0xFFEA580C), Color(0xFFFB923C)), // Sunset Coral
+            listOf(Color(0xFF4F46E5), Color(0xFF818CF8)), // Royal Indigo
+            listOf(Color(0xFFBE185D), Color(0xFFF472B6)), // Velvet Rose
+            listOf(Color(0xFF7C3AED), Color(0xFFC084FC))  // Electric Orchid
         )
     }
     val currentPalette = accentPalettes[selectedAccentIndex.coerceIn(0, accentPalettes.size - 1)]
@@ -3141,6 +3613,7 @@ private fun AddClassBottomSheetContent(
             .animateContentSize()
             .verticalScroll(sheetScrollState)
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -3383,14 +3856,14 @@ private fun AddClassBottomSheetContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AutoAwesome,
+                                imageVector = Icons.Rounded.DocumentScanner,
                                 contentDescription = null,
-                                tint = if (!isManualMode) Color(0xFF0284C7)
+                                tint = if (!isManualMode) currentPalette.first()
                                 else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "AI Routine Scan",
+                                text = "Routine Scan",
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 13.sp,
                                 fontWeight = if (!isManualMode) FontWeight.Bold else FontWeight.SemiBold,
@@ -3400,39 +3873,6 @@ private fun AddClassBottomSheetContent(
                         }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Subtle Delete/Reset Routine Action Button
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (isDark) Color(0x1FEF4444) else Color(0x14EF4444))
-                    .border(
-                        1.dp,
-                        if (isDark) Color(0x33EF4444) else Color(0x26EF4444),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        if (editingClass != null) {
-                            showDeleteOptionsDialog = true
-                        } else {
-                            showDeleteConfirmDialog = true
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete Routine",
-                    tint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
@@ -3851,6 +4291,265 @@ private fun AddClassBottomSheetContent(
                         )
                     }
 
+                    // 6b. Class Type Selector (Theory / Lab / Online) + Online Link
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Class Type",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("Theory", "Lab", "Online").forEach { typeOpt ->
+                                val isSel = classType.equals(typeOpt, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF131B2E) else Color.White
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            classType = typeOpt
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = typeOpt,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        if (classType.equals("Online", ignoreCase = true)) {
+                            ModernSheetInputField(
+                                value = meetingLink,
+                                onValueChange = { meetingLink = it },
+                                label = "Online Class Link (Meet / Zoom)",
+                                placeholder = "https://meet.google.com/...",
+                                icon = Icons.Default.Link,
+                                accentColor = currentPalette.first(),
+                                isDark = isDark,
+                                imeAction = ImeAction.Done,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    // 6c. Per-Class Alarm Reminder Chips + Optional Note
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Class Alarm Reminder",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        val reminderOptions: List<Pair<String, Int?>> = listOf(
+                            "Default" to null,
+                            "Off" to 0,
+                            "5m" to 5,
+                            "10m" to 10,
+                            "15m" to 15,
+                            "30m" to 30
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            reminderOptions.forEach { (label, minsVal) ->
+                                val isSel = reminderMinutes == minsVal
+                                Box(
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF131B2E) else Color.White
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isSel) currentPalette.first()
+                                            else if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0),
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            reminderMinutes = minsVal
+                                        }
+                                        .padding(horizontal = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (isSel) Color.White else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+
+                        ModernSheetInputField(
+                            value = reminderNote,
+                            onValueChange = { reminderNote = it },
+                            label = "Alarm Note (Optional)",
+                            placeholder = "e.g. Quiz, bring lab coat",
+                            icon = Icons.Default.Notifications,
+                            accentColor = currentPalette.first(),
+                            isDark = isDark,
+                            imeAction = ImeAction.Done,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    // 6d. Edit-Mode Quick Actions: Cancel Only Today, Share Class, Copy to Another Day
+                    if (isEditing && editingClass != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val isCancelled = editingClass.isCancelledToday
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isCancelled) Color(0x1810B981) else Color(0x14EF4444),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isCancelled) Color(0x4010B981) else Color(0x38EF4444)
+                                ),
+                                onClick = { onToggleCancelClassToday(editingClass, selectedDayIndex) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (isCancelled) Icons.Default.Refresh else Icons.Default.Block,
+                                        contentDescription = null,
+                                        tint = if (isCancelled) Color(0xFF059669) else Color(0xFFDC2626),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isCancelled) "Restore Today" else "Cancel Today",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCancelled) Color(0xFF059669) else Color(0xFFDC2626)
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (isDark) Color(0x1F3B82F6) else Color(0x120066FF),
+                                border = BorderStroke(1.dp, if (isDark) Color(0x3360A5FA) else Color(0x280066FF)),
+                                onClick = {
+                                    val shareText = formatSingleClassShareText(selectedDayName, editingClass)
+                                    try {
+                                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        context.startActivity(Intent.createChooser(sendIntent, "Share Class"))
+                                    } catch (_: Exception) {
+                                        onShowToast("Unable to share class")
+                                    }
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Share,
+                                        contentDescription = null,
+                                        tint = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Share Class",
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isDark) Color(0xFF60A5FA) else Color(0xFF0066FF)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (scheduleDays.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Copy to Another Day",
+                                    fontFamily = PlusJakartaSansFontFamily,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    scheduleDays.filter { it.dayIndex != selectedDayIndex }.forEach { dayOpt ->
+                                        Box(
+                                            modifier = Modifier
+                                                .height(32.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (isDark) Color(0xFF131B2E) else Color.White)
+                                                .border(1.dp, if (isDark) Color(0xFF24354D) else Color(0xFFE2E8F0), RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onDuplicateClassToDay(editingClass, dayOpt.dayIndex)
+                                                }
+                                                .padding(horizontal = 10.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "+ ${dayOpt.shortName}",
+                                                fontFamily = PlusJakartaSansFontFamily,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 7. Conflict Detection & No-Change Check
                     val effectiveSlot = timeSlot.ifBlank {
                         if (isEditing && editingClass != null) editingClass.timeSlot else "08:15 AM - 09:45 AM"
@@ -3862,14 +4561,11 @@ private fun AddClassBottomSheetContent(
 
                     val conflictingClass = remember(classMap, selectedDayIndex, effectiveSlot, editingClass?.id, isTimeValid) {
                         if (!isTimeValid) null
-                        else {
-                            (classMap[selectedDayIndex] ?: emptyList()).firstOrNull { existing ->
-                                if (editingClass != null && existing.id == editingClass.id) return@firstOrNull false
-                                val exStart = startMinutes(existing.timeSlot)
-                                val exEnd = endMinutes(existing.timeSlot)
-                                parsedStart < exEnd && parsedEnd > exStart
-                            }
-                        }
+                        else findConflictingClass(
+                            dayClasses = classMap[selectedDayIndex] ?: emptyList(),
+                            timeSlot = effectiveSlot,
+                            excludeClassId = editingClass?.id
+                        )
                     }
 
                     val hasChanges = if (!isEditing) {
@@ -3880,7 +4576,11 @@ private fun AddClassBottomSheetContent(
                             faculty.trim() != initialFaculty ||
                             timeSlot.trim() != initialTime ||
                             room.trim() != initialRoom ||
-                            selectedAccentIndex != initialColor
+                            selectedAccentIndex != initialColor ||
+                            reminderMinutes != initialReminderMinutes ||
+                            reminderNote.trim() != initialReminderNote ||
+                            classType != initialClassType ||
+                            meetingLink.trim() != initialMeetingLink
                     }
 
                     if (timeFormatError != null) {
@@ -4023,14 +4723,22 @@ private fun AddClassBottomSheetContent(
                                             room.ifBlank { editingClass.room },
                                             selectedDayIndex,
                                             selectedAccentIndex,
-                                            isRescheduleMode
+                                            isRescheduleMode,
+                                            reminderMinutes,
+                                            reminderNote.trim(),
+                                            classType,
+                                            meetingLink.trim()
                                         )
                                     } else {
                                         onAddClass(
                                             fullDisplay,
                                             effectiveSlot,
                                             room.ifBlank { "Room TBA" },
-                                            selectedAccentIndex
+                                            selectedAccentIndex,
+                                            reminderMinutes,
+                                            reminderNote.trim(),
+                                            classType,
+                                            meetingLink.trim()
                                         )
                                     }
                                 }
@@ -4083,7 +4791,7 @@ private fun AddClassBottomSheetContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AutoAwesome,
+                                imageVector = Icons.Rounded.DocumentScanner,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
@@ -5043,9 +5751,9 @@ fun RoutineTabPreview() {
                 onDaySelected = {},
                 onOpenAddClass = {},
                 onCloseAddClass = {},
-                onAddClass = { _, _, _, _ -> },
+                onAddClass = { _, _, _, _, _, _, _, _ -> },
                 onOpenEditClass = { _, _ -> },
-                onUpdateClass = { _, _, _, _, _, _, _ -> },
+                onUpdateClass = { _, _, _, _, _, _, _, _, _, _, _ -> },
                 onDeleteSingleClass = { _, _ -> },
                 onShowToast = {}
             )

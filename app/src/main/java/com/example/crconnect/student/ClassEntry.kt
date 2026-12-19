@@ -1,7 +1,9 @@
 package com.example.crconnect.student
 
+import androidx.annotation.Keep
 import java.util.Locale
 
+@Keep
 data class ClassEntry(
     val day: String,        // e.g. "THR", "SAT", "SUN", "MON", "TUE", "WED", "FRI"
     val course: String,     // e.g. "CSE 210"
@@ -12,7 +14,11 @@ data class ClassEntry(
     val intake: String? = null,
     val section: String? = null,
     val needsReview: Boolean = false,
-    val correctedByOcrFix: Boolean = false
+    val correctedByOcrFix: Boolean = false,
+    val reminderMinutes: Int? = null, // null = global default, 0 = off/muted, >0 = custom minutes
+    val reminderNote: String? = null,
+    val classType: String? = null, // "Theory", "Lab", "Online"
+    val meetingLink: String? = null
 )
 
 fun startMinutes(time: String): Int {

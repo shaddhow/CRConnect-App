@@ -2,9 +2,10 @@ package com.example.crconnect.core.utils
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -15,10 +16,32 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 object AppUpdateHelper {
     private const val TAG = "AppUpdateHelper"
     private const val APK_FILE_NAME = "CRConnect-latest.apk"
+    private const val UPDATES_SUBDIR = "updates"
+
+    private val ALLOWED_UPDATE_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com"
+    )
+
+    internal fun isAllowedUpdateUrl(rawUrl: String): Boolean {
+        return try {
+            val url = URL(rawUrl.trim())
+            if (!url.protocol.equals("https", ignoreCase = true)) return false
+            val host = url.host.lowercase()
+            ALLOWED_UPDATE_HOSTS.any { allowed ->
+                host == allowed || host.endsWith(".$allowed")
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
 
     fun canInstallPackages(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -52,17 +75,24 @@ object AppUpdateHelper {
         var outputStream: FileOutputStream? = null
 
         try {
-            var currentUrl = downloadUrl
+            var currentUrl = downloadUrl.trim()
+            if (!isAllowedUpdateUrl(currentUrl)) {
+                return@withContext Result.failure(SecurityException("Untrusted update URL"))
+            }
+
             var redirectCount = 0
             val maxRedirects = 6
 
-            // Follow HTTP Redirects (GitHub Release assets redirect to AWS S3)
+            // Follow only validated HTTPS redirects on allowlisted GitHub hosts
             while (redirectCount < maxRedirects) {
+                if (!isAllowedUpdateUrl(currentUrl)) {
+                    return@withContext Result.failure(SecurityException("Untrusted update redirect"))
+                }
                 val url = URL(currentUrl)
                 connection = (url.openConnection() as HttpURLConnection).apply {
                     connectTimeout = 15000
                     readTimeout = 30000
-                    instanceFollowRedirects = true
+                    instanceFollowRedirects = false
                     setRequestProperty("User-Agent", "CRConnect-App-Updater")
                     setRequestProperty("Accept", "application/octet-stream, application/vnd.android.package-archive, */*")
                 }
@@ -74,12 +104,13 @@ object AppUpdateHelper {
                     status == 307 || status == 308
                 ) {
                     val newLocation = connection.getHeaderField("Location")
-                    if (newLocation != null && newLocation.isNotBlank()) {
-                        currentUrl = newLocation
-                        connection.disconnect()
-                        redirectCount++
-                        continue
+                    connection.disconnect()
+                    if (newLocation.isNullOrBlank()) {
+                        return@withContext Result.failure(Exception("Invalid redirect location"))
                     }
+                    currentUrl = URL(url, newLocation).toString()
+                    redirectCount++
+                    continue
                 }
                 break
             }
@@ -90,7 +121,7 @@ object AppUpdateHelper {
             }
 
             val totalBytes = connection.contentLength.toLong()
-            val destDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.cacheDir
+            val destDir = File(context.filesDir, UPDATES_SUBDIR).apply { mkdirs() }
             val destFile = File(destDir, APK_FILE_NAME)
 
             if (destFile.exists()) {
@@ -122,9 +153,13 @@ object AppUpdateHelper {
             }
 
             outputStream.flush()
+            if (!verifyDownloadedApkSignature(context, destFile)) {
+                destFile.delete()
+                return@withContext Result.failure(SecurityException("APK signature verification failed"))
+            }
             Result.success(destFile)
         } catch (e: Exception) {
-            Log.e(TAG, "Error downloading APK from $downloadUrl", e)
+            Log.e(TAG, "Error downloading APK", e)
             Result.failure(e)
         } finally {
             try {
@@ -135,9 +170,46 @@ object AppUpdateHelper {
         }
     }
 
+    private fun verifyDownloadedApkSignature(context: Context, apkFile: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                PackageManager.GET_SIGNATURES
+            }
+            val currentInfo = pm.getPackageInfo(context.packageName, flags)
+            val archiveInfo = pm.getPackageArchiveInfo(apkFile.absolutePath, flags) ?: return false
+            if (archiveInfo.packageName != context.packageName) return false
+
+            val currentDigests = extractSigningCertDigests(currentInfo)
+            val archiveDigests = extractSigningCertDigests(archiveInfo)
+            currentDigests.isNotEmpty() && currentDigests == archiveDigests
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to verify downloaded APK signature", e)
+            false
+        }
+    }
+
+    private fun extractSigningCertDigests(packageInfo: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signingInfo = packageInfo.signingInfo ?: return emptySet()
+            if (signingInfo.hasMultipleSigners()) signingInfo.apkContentsSigners else signingInfo.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            packageInfo.signatures
+        } ?: return emptySet()
+
+        val md = MessageDigest.getInstance("SHA-256")
+        return signatures.map { sig ->
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
     fun launchPackageInstaller(context: Context, apkFile: File): Boolean {
-        if (!apkFile.exists() || apkFile.length() == 0L) {
-            Log.e(TAG, "Cannot install: APK file does not exist or is empty")
+        if (!apkFile.exists() || apkFile.length() == 0L || !verifyDownloadedApkSignature(context, apkFile)) {
+            Log.e(TAG, "Cannot install: APK missing, empty, or signature mismatch")
             return false
         }
 

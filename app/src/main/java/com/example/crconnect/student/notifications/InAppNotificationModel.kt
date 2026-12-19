@@ -1,5 +1,8 @@
 package com.example.crconnect.student.notifications
 
+import androidx.annotation.Keep
+
+@Keep
 enum class NotificationType {
     CLASS_REMINDER,
     CR_NOTICE,
@@ -8,6 +11,7 @@ enum class NotificationType {
     GENERAL
 }
 
+@Keep
 data class InAppNotificationModel @JvmOverloads constructor(
     val id: String = System.currentTimeMillis().toString(),
     val title: String,

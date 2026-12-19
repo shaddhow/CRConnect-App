@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -194,6 +195,41 @@ fun StudentPortalScreen(
             .fillMaxSize()
             .background(brush = portalGradient)
     ) {
+        if (!isDark) {
+            // Login-matched ambient sky-blue decorative glows
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 70.dp, y = (-50).dp)
+                    .size(260.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0x280284C7),
+                                Color(0x1038BDF8),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = (-85).dp, y = (-60).dp)
+                    .size(240.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color(0x200066FF),
+                                Color(0x0C38BDF8),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = CircleShape
+                    )
+            )
+        }
         ModalNavigationDrawer(
             drawerState = drawerState,
             scrimColor = Color(0x660F172A),
@@ -287,10 +323,20 @@ fun StudentPortalScreen(
                                     viewModel.openEditClassSheet(classModel, dayIndex)
                                 },
                                 onCloseAddClass = { viewModel.closeAddClassSheet() },
-                                onAddClass = { course, time, room, colorIndex ->
-                                    viewModel.addClass(course, time, room, colorIndex, context)
+                                onAddClass = { course, time, room, colorIndex, reminderMins, reminderNote, classType, meetingLink ->
+                                    viewModel.addClass(
+                                        courseName = course,
+                                        timeSlot = time,
+                                        room = room,
+                                        colorIndex = colorIndex,
+                                        context = context,
+                                        reminderMinutes = reminderMins,
+                                        reminderNote = reminderNote,
+                                        classType = classType,
+                                        meetingLink = meetingLink
+                                    )
                                 },
-                                onUpdateClass = { originalClass, course, time, room, targetDayIndex, colorIndex, isReschedule ->
+                                onUpdateClass = { originalClass, course, time, room, targetDayIndex, colorIndex, isReschedule, reminderMins, reminderNote, classType, meetingLink ->
                                     viewModel.updateClass(
                                         originalClass = originalClass,
                                         originalDayIndex = uiState.editingClassDayIndex ?: uiState.selectedDayIndex,
@@ -300,8 +346,18 @@ fun StudentPortalScreen(
                                         targetDayIndex = targetDayIndex,
                                         colorIndex = colorIndex,
                                         isReschedule = isReschedule,
-                                        context = context
+                                        context = context,
+                                        reminderMinutes = reminderMins,
+                                        reminderNote = reminderNote,
+                                        classType = classType,
+                                        meetingLink = meetingLink
                                     )
+                                },
+                                onToggleCancelClassToday = { classModel, dayIndex ->
+                                    viewModel.toggleCancelClassToday(classModel, dayIndex, context)
+                                },
+                                onDuplicateClassToDay = { classModel, targetDayIndex ->
+                                    viewModel.duplicateClassToDay(classModel, targetDayIndex, context)
                                 },
                                 onDeleteSingleClass = { classModel, dayIndex ->
                                     viewModel.deleteSingleClass(classModel, dayIndex, context)

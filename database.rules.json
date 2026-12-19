@@ -1,0 +1,59 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "crconnect_db": {
+      "users": {
+        "$uid": {
+          ".read": "auth != null && (auth.uid == $uid || root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher')",
+          ".write": "auth != null && auth.uid == $uid",
+          "role": {
+            ".write": "auth != null && root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher'"
+          }
+        }
+      },
+      "routines": {
+        "$dept": {
+          "$intake": {
+            "$sec": {
+              ".read": "auth != null",
+              ".write": "auth != null && (root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'CR' || root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher')"
+            }
+          }
+        }
+      },
+      "voting_controls": {
+        "$dept": {
+          "$sec": {
+            ".read": "auth != null",
+            "isGateOpen": {
+              ".write": "auth != null && root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher'"
+            },
+            "status": {
+              ".write": "auth != null && root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher'"
+            },
+            "endTimeMillis": {
+              ".write": "auth != null && root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher'"
+            },
+            "candidates": {
+              ".write": "auth != null && root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher'",
+              "$candidateId": {
+                "votes": {
+                  ".write": "auth != null && root.child('crconnect_db/voting_controls').child($dept).child($sec).child('isGateOpen').val() == true"
+                }
+              }
+            },
+            "voters": {
+              "$voterId": {
+                ".write": "auth != null && auth.uid == $voterId && !data.exists() && root.child('crconnect_db/voting_controls').child($dept).child($sec).child('isGateOpen').val() == true"
+              }
+            },
+            "announcements": {
+              ".write": "auth != null && (root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'CR' || root.child('crconnect_db/users').child(auth.uid).child('role').val() == 'Teacher')"
+            }
+          }
+        }
+      }
+    }
+  }
+}

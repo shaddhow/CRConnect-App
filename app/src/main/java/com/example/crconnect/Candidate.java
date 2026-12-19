@@ -1,5 +1,8 @@
 package com.example.crconnect;
 
+import androidx.annotation.Keep;
+
+@Keep
 public class Candidate {
     private String id;
     private String name;

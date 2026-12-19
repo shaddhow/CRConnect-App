@@ -351,8 +351,14 @@ fun ProfileTab(
             confirmText = "Save Advisor",
             confirmGradient = listOf(Color(0xFF059669), Color(0xFF047857)),
             onConfirm = {
-                if (advisorNameInput.isNotBlank()) {
-                    onUpdateAdvisorInfo(advisorNameInput.trim(), advisorEmailInput.trim())
+                val cleanName = advisorNameInput.trim()
+                val cleanEmail = advisorEmailInput.trim()
+                if (cleanName.isBlank()) {
+                    ToastHelper.show(context, "Please enter advisor name")
+                } else if (cleanEmail.isNotBlank() && !android.util.Patterns.EMAIL_ADDRESS.matcher(cleanEmail).matches()) {
+                    ToastHelper.show(context, "Please enter a valid email address")
+                } else {
+                    onUpdateAdvisorInfo(cleanName, cleanEmail)
                     showAdvisorDialog = false
                 }
             }
@@ -1456,7 +1462,7 @@ fun ProfileTab(
                             fontFamily = PlusJakartaSansFontFamily,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isUpdateAvailable) Color(0xFFA5B4FC) else emeraldAccent,
+                            color = if (isUpdateAvailable) (if (isDark) Color(0xFFA5B4FC) else Color(0xFF4F46E5)) else emeraldAccent,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }

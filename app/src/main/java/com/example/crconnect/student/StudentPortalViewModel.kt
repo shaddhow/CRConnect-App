@@ -77,6 +77,7 @@ class StudentPortalViewModel : ViewModel() {
 
     private var isInitialized = false
     private var isFirstAnnouncementLoad = true
+    private var isVotingInProgress = false
     private var appContext: Context? = null
 
     // Realtime Database listeners & references
@@ -89,20 +90,14 @@ class StudentPortalViewModel : ViewModel() {
     private var voterRef: DatabaseReference? = null
     private var voterListener: ValueEventListener? = null
 
-    private var announcementsRef: DatabaseReference? = null
+    private var announcementsRef: com.google.firebase.database.Query? = null
     private var announcementsListener: ChildEventListener? = null
-
-    private var userRoleRef: DatabaseReference? = null
-    private var userRoleListener: ValueEventListener? = null
-
-    private var userProfileImgRef: DatabaseReference? = null
-    private var userProfileImgListener: ValueEventListener? = null
-
-    private var userCgpaRef: DatabaseReference? = null
-    private var userCgpaListener: ValueEventListener? = null
 
     private var userLiveProfileRef: DatabaseReference? = null
     private var userLiveProfileListener: ValueEventListener? = null
+
+    private val announcementHandler = Handler(Looper.getMainLooper())
+    private var announcementRunnable: Runnable? = null
 
     private val timerHandler = Handler(Looper.getMainLooper())
     private var timerRunnable: Runnable? = null
@@ -236,7 +231,10 @@ class StudentPortalViewModel : ViewModel() {
             val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
             val loadedMap = mutableMapOf<Int, MutableList<ClassModel>>()
 
-            val attendanceMap = context?.let { RoutineRepository(it).getWeeklyAttendanceMap() } ?: emptyMap()
+            val repo = context?.let { RoutineRepository(it) }
+            val attendanceMap = repo?.getWeeklyAttendanceMap() ?: emptyMap()
+            val cancelledTodayIds = repo?.getCancelledClassIdsForToday() ?: emptySet()
+            val todayIdx = getTodayDayIndex()
 
             for (entry in entries) {
                 val normDay = when {
@@ -260,14 +258,19 @@ class StudentPortalViewModel : ViewModel() {
                 val roomDisplay = if (entry.room.startsWith("Room") || entry.room.startsWith("TBA")) entry.room else "Room ${entry.room}"
                 val classId = "${entry.day}_${entry.course}_${entry.startTime}"
 
-                val savedColor = context?.let { RoutineRepository(it).getClassAccentColor(classId, courseDisplay) }
+                val savedColor = repo?.getClassAccentColor(classId, courseDisplay)
                 val classModel = ClassModel(
                     id = classId,
                     timeSlot = timeSlot,
                     courseName = courseDisplay,
                     room = roomDisplay,
                     attendanceState = attendanceMap[classId],
-                    colorIndex = savedColor
+                    colorIndex = savedColor,
+                    reminderMinutes = entry.reminderMinutes,
+                    reminderNote = entry.reminderNote.orEmpty(),
+                    classType = entry.classType?.takeIf { it.isNotBlank() } ?: "Theory",
+                    meetingLink = entry.meetingLink.orEmpty(),
+                    isCancelledToday = (targetIdx == todayIdx && cancelledTodayIds.contains(classId))
                 )
                 val currentList = loadedMap.getOrPut(targetIdx) { mutableListOf() }
                 if (!currentList.any { it.courseName == classModel.courseName && it.timeSlot == classModel.timeSlot }) {
@@ -297,8 +300,7 @@ class StudentPortalViewModel : ViewModel() {
 
     fun syncRoutineFromCloud(context: Context) {
         try {
-            RoutineRepository(context).clearEntries()
-            loadFirestoreRoutineToCache(context)
+            loadFirestoreRoutineToCache(context, forceOverwrite = true)
             setupFirestoreRoutines()
             showToast("Syncing routine schedule from server...")
         } catch (e: Exception) {
@@ -307,7 +309,7 @@ class StudentPortalViewModel : ViewModel() {
         }
     }
 
-    private fun loadFirestoreRoutineToCache(context: Context) {
+    private fun loadFirestoreRoutineToCache(context: Context, forceOverwrite: Boolean = false) {
         try {
             val session = SessionManager(context)
             val authUid = FirebaseAuth.getInstance().currentUser?.uid
@@ -409,8 +411,8 @@ class StudentPortalViewModel : ViewModel() {
                 if (entries.isNotEmpty()) {
                     val repo = RoutineRepository(context)
                     val localEntries = repo.getClassEntries()
-                    // Never overwrite if local routine has more classes (protecting against truncated or older cloud data)
-                    if (localEntries.size > entries.size) {
+                    // Protect against truncated cloud data on background sync, unless user explicitly triggered sync
+                    if (!forceOverwrite && localEntries.size > entries.size) {
                         return
                     }
                     repo.replaceClassEntries(entries)
@@ -590,10 +592,12 @@ class StudentPortalViewModel : ViewModel() {
                 override fun onDataChange(snapshot: DataSnapshot) {
                     val voted = snapshot.exists()
                     val candidateIdStr = snapshot.child("candidateId").getValue(String::class.java)
+                    val storedReceiptId = snapshot.child("receiptId").getValue(String::class.java)
                     _uiState.update { currentState ->
                         currentState.copy(
                             hasVoted = voted,
-                            votedCandidateId = candidateIdStr ?: currentState.votedCandidateId
+                            votedCandidateId = candidateIdStr ?: currentState.votedCandidateId,
+                            receiptId = storedReceiptId?.takeIf { it.isNotBlank() } ?: currentState.receiptId
                         )
                     }
                 }
@@ -602,9 +606,10 @@ class StudentPortalViewModel : ViewModel() {
             }
             voterRef?.addValueEventListener(voterListener as ValueEventListener)
 
-            // 4. Announcements / Notifications Listener
+            // 4. Announcements / Notifications Listener (bounded to latest 50)
             announcementsListener?.let { announcementsRef?.removeEventListener(it) }
-            announcementsRef = dbRef?.child("voting_controls")?.child(sanitizedDept)?.child(sanitizedSec)?.child("announcements")
+            isFirstAnnouncementLoad = true
+            announcementsRef = dbRef?.child("voting_controls")?.child(sanitizedDept)?.child(sanitizedSec)?.child("announcements")?.limitToLast(50)
             announcementsListener = object : ChildEventListener {
                 override fun onChildAdded(snapshot: DataSnapshot, previousChildName: String?) {
                     if (isFirstAnnouncementLoad) return
@@ -613,7 +618,7 @@ class StudentPortalViewModel : ViewModel() {
                     val body = snapshot.child("body").getValue(String::class.java) ?: ""
                     val postedBy = snapshot.child("postedBy").getValue(String::class.java) ?: ""
 
-                    val appCtx = FirebaseDatabase.getInstance().app.applicationContext
+                    val appCtx = appContext ?: FirebaseDatabase.getInstance().app.applicationContext
                     RoutineNotificationHelper.showCrNoticeNotification(
                         context = appCtx,
                         title = title,
@@ -634,63 +639,37 @@ class StudentPortalViewModel : ViewModel() {
             announcementsRef?.addChildEventListener(announcementsListener as ChildEventListener)
 
             // Allow child added events after 2 seconds to avoid popping toasts for historical announcements
-            Handler(Looper.getMainLooper()).postDelayed({
-                isFirstAnnouncementLoad = false
-            }, 2000)
+            announcementRunnable?.let { announcementHandler.removeCallbacks(it) }
+            announcementRunnable = Runnable { isFirstAnnouncementLoad = false }
+            announcementHandler.postDelayed(announcementRunnable!!, 2000)
 
-            // 5. Live User Role Listener & Profile Image Listener
+            // 5. Consolidated Live User Profile, Role, CGPA & Image Listener (single listener on users/{uid})
             val authUser = FirebaseAuth.getInstance().currentUser
             if (authUser != null) {
-                userRoleListener?.let { userRoleRef?.removeEventListener(it) }
-                userRoleRef = dbRef?.child("users")?.child(authUser.uid)?.child("role")
-                userRoleListener = object : ValueEventListener {
-                    override fun onDataChange(snapshot: DataSnapshot) {
-                        val roleStr = snapshot.getValue(String::class.java) ?: ""
-                        val isUserCr = roleStr.contains("CR", ignoreCase = true)
-                        _uiState.update { currentState ->
-                            currentState.copy(
-                                isCr = isUserCr,
-                                profile = currentState.profile.copy(isCr = isUserCr)
-                            )
-                        }
-                    }
-                    override fun onCancelled(error: DatabaseError) {}
-                }
-                userRoleRef?.addValueEventListener(userRoleListener as ValueEventListener)
-
-                // 6. Live Student Profile & ID Sync
                 val userEmail = _uiState.value.profile.email
                 val sanitizedEmailKey = userEmail.replace("@", "_").replace(".", "_")
 
-                userProfileImgListener?.let { userProfileImgRef?.removeEventListener(it) }
-                userProfileImgRef = dbRef?.child("users")?.child(authUser.uid)?.child("profileImageUrl")
-                userProfileImgListener = object : ValueEventListener {
+                userLiveProfileListener?.let { userLiveProfileRef?.removeEventListener(it) }
+                userLiveProfileListener = object : ValueEventListener {
                     override fun onDataChange(snapshot: DataSnapshot) {
-                        val dbImg = snapshot.getValue(String::class.java) ?: ""
-                        if (isValidProfileImageSource(dbImg) && dbImg != _uiState.value.profile.profileImageUrl) {
-                            val context = FirebaseDatabase.getInstance().app.applicationContext
-                            ProfileImageCacheHelper.saveAndCacheProfileImage(context, dbImg, authUser.uid, sanitizedStudentId, userEmail) { localPath ->
-                                val finalPath = if (localPath.isNotBlank()) localPath else dbImg
-                                SessionManager(context).setProfileImageUrl(finalPath)
+                        if (!snapshot.exists()) return
+                        val context = appContext ?: FirebaseDatabase.getInstance().app.applicationContext
+
+                        val roleStr = snapshot.child("role").getValue(String::class.java)
+                        if (roleStr != null) {
+                            val isUserCr = roleStr.contains("CR", ignoreCase = true)
+                            if (isUserCr != _uiState.value.isCr) {
                                 _uiState.update { currentState ->
                                     currentState.copy(
-                                        profile = currentState.profile.copy(profileImageUrl = finalPath)
+                                        isCr = isUserCr,
+                                        profile = currentState.profile.copy(isCr = isUserCr)
                                     )
                                 }
                             }
                         }
-                    }
-                    override fun onCancelled(error: DatabaseError) {}
-                }
-                userProfileImgRef?.addValueEventListener(userProfileImgListener as ValueEventListener)
 
-                userCgpaListener?.let { userCgpaRef?.removeEventListener(it) }
-                userCgpaRef = dbRef?.child("users")?.child(authUser.uid)?.child("cgpa")
-                userCgpaListener = object : ValueEventListener {
-                    override fun onDataChange(snapshot: DataSnapshot) {
-                        val dbCgpa = snapshot.getValue(String::class.java) ?: ""
+                        val dbCgpa = snapshot.child("cgpa").getValue(String::class.java) ?: ""
                         if (dbCgpa.isNotBlank() && dbCgpa != "--" && dbCgpa != _uiState.value.profile.cgpa) {
-                            val context = FirebaseDatabase.getInstance().app.applicationContext
                             SessionManager(context).setStudentCgpa(dbCgpa)
                             _uiState.update { currentState ->
                                 currentState.copy(
@@ -698,21 +677,12 @@ class StudentPortalViewModel : ViewModel() {
                                 )
                             }
                         }
-                    }
-                    override fun onCancelled(error: DatabaseError) {}
-                }
-                userCgpaRef?.addValueEventListener(userCgpaListener as ValueEventListener)
 
-                userLiveProfileListener?.let { userLiveProfileRef?.removeEventListener(it) }
-                userLiveProfileListener = object : ValueEventListener {
-                    override fun onDataChange(snapshot: DataSnapshot) {
-                        if (!snapshot.exists()) return
                         val rawId = snapshot.child("id").getValue(String::class.java)
                             ?: snapshot.child("studentId").getValue(String::class.java)
                             ?: snapshot.child("student_id").getValue(String::class.java)
 
                         if (!rawId.isNullOrBlank() && !rawId.contains("@") && rawId != "--") {
-                            val context = FirebaseDatabase.getInstance().app.applicationContext
                             SessionManager(context).setUserID(rawId)
                             sanitizedStudentId = rawId.replace(Regex("[^a-zA-Z0-9_]"), "_")
                             _uiState.update { currentState ->
@@ -724,7 +694,6 @@ class StudentPortalViewModel : ViewModel() {
 
                         val liveImg = snapshot.child("profileImageUrl").getValue(String::class.java) ?: ""
                         if (isValidProfileImageSource(liveImg) && liveImg != _uiState.value.profile.profileImageUrl) {
-                            val context = FirebaseDatabase.getInstance().app.applicationContext
                             ProfileImageCacheHelper.saveAndCacheProfileImage(context, liveImg, authUser.uid, sanitizedStudentId, userEmail) { localPath ->
                                 val finalPath = if (localPath.isNotBlank()) localPath else liveImg
                                 SessionManager(context).setProfileImageUrl(finalPath)
@@ -968,7 +937,17 @@ class StudentPortalViewModel : ViewModel() {
                         val roomStr = child.child("room").getValue(String::class.java) ?: "TBA"
                         val timeSlot = child.child("timeSlot").getValue(String::class.java) ?: "08:15 AM - 09:45 AM"
 
-                        val dayIndex = daysList.indexOfFirst { it.equals(dayStr, ignoreCase = true) }
+                        val normDay = when {
+                            dayStr.contains("SAT", ignoreCase = true) -> "SAT"
+                            dayStr.contains("SUN", ignoreCase = true) -> "SUN"
+                            dayStr.contains("MON", ignoreCase = true) -> "MON"
+                            dayStr.contains("TUE", ignoreCase = true) -> "TUE"
+                            dayStr.contains("WED", ignoreCase = true) -> "WED"
+                            dayStr.contains("TH", ignoreCase = true) -> "THR"
+                            dayStr.contains("FRI", ignoreCase = true) -> "FRI"
+                            else -> dayStr.trim().uppercase(Locale.ROOT)
+                        }
+                        val dayIndex = daysList.indexOfFirst { it.equals(normDay, ignoreCase = true) }
                         if (dayIndex == -1) continue
 
                         val courseDisplayName = if (faculty.isNotBlank() && faculty != "TBA" && !courseCode.contains("(")) {
@@ -1020,27 +999,8 @@ class StudentPortalViewModel : ViewModel() {
                 }
             }
             rtdbRoutineRef?.addValueEventListener(rtdbRoutineListener as ValueEventListener)
-
-            // 2. Firestore Listener as secondary fallback
-            try {
-                val db = FirebaseFirestore.getInstance()
-                val rawDeptKey = getSanitizedKey(rawDept)
-                val rawSecKey = getSanitizedKey(rawSec)
-
-                firestoreRegistration?.remove()
-                firestoreRegistration = db.collection("routines")
-                    .document(rawDeptKey)
-                    .collection(intakeKey)
-                    .document(rawSecKey)
-                    .collection("schedule")
-                    .addSnapshotListener { querySnapshot, error ->
-                        if (error != null || querySnapshot == null || querySnapshot.isEmpty) {
-                            return@addSnapshotListener
-                        }
-                    }
-            } catch (e: Exception) {
-                // Silently handle Firestore permissions
-            }
+            firestoreRegistration?.remove()
+            firestoreRegistration = null
         } catch (e: Exception) {
             Log.e("StudentPortalViewModel", "Error setting up routines listener", e)
         }
@@ -1133,7 +1093,7 @@ class StudentPortalViewModel : ViewModel() {
     }
 
     fun castVote(candidateId: String) {
-        if (_uiState.value.hasVoted) return
+        if (_uiState.value.hasVoted || isVotingInProgress) return
         if (!_uiState.value.isGateOpen) {
             showToast("Voting gate is currently closed")
             return
@@ -1141,61 +1101,90 @@ class StudentPortalViewModel : ViewModel() {
 
         val currentUid = FirebaseAuth.getInstance().currentUser?.uid
         val voterKey = currentUid?.takeIf { it.isNotBlank() }
-            ?: sanitizedStudentId.takeIf { it.isNotBlank() && it != "voter" }
-            ?: "voter_${System.currentTimeMillis()}"
+            ?: sanitizedStudentId.takeIf { it.isNotBlank() && it != "voter" && it != "student" }
+        if (voterKey.isNullOrBlank()) {
+            showToast("Unable to verify voter identity. Please sign in again.")
+            return
+        }
 
-        // Write vote to Firebase Realtime Database
-        val secCandRef = dbRef?.child("voting_controls")?.child(sanitizedDept)?.child(sanitizedSec)?.child("candidates")?.child(candidateId)?.child("votes")
-        val rootCandRef = dbRef?.child("candidates")?.child(candidateId)?.child("votes")
-        val voterDbRef = dbRef?.child("voting_controls")?.child(sanitizedDept)?.child(sanitizedSec)?.child("voters")?.child(voterKey)
+        val sectionVotesRef = dbRef?.child("voting_controls")?.child(sanitizedDept)?.child(sanitizedSec)
+        val voterDbRef = sectionVotesRef?.child("voters")?.child(voterKey)
+        if (voterDbRef == null) {
+            showToast("Voting service unavailable. Try again.")
+            return
+        }
 
-        secCandRef?.runTransaction(object : Transaction.Handler {
-            override fun doTransaction(mutableData: MutableData): Transaction.Result {
-                val currentVotes = mutableData.getValue(Int::class.java) ?: 0
-                mutableData.value = currentVotes + 1
-                return Transaction.success(mutableData)
-            }
-
-            override fun onComplete(error: DatabaseError?, committed: Boolean, snapshot: DataSnapshot?) {}
-        })
-
-        rootCandRef?.runTransaction(object : Transaction.Handler {
-            override fun doTransaction(mutableData: MutableData): Transaction.Result {
-                val currentVotes = mutableData.getValue(Int::class.java) ?: 0
-                mutableData.value = currentVotes + 1
-                return Transaction.success(mutableData)
-            }
-
-            override fun onComplete(error: DatabaseError?, committed: Boolean, snapshot: DataSnapshot?) {}
-        })
-
+        isVotingInProgress = true
+        val now = System.currentTimeMillis()
+        val receiptId = "CR-${voterKey.take(4).uppercase(Locale.ROOT)}-${(now % 1_000_000L).toString().padStart(6, '0')}"
         val voterData = mapOf(
-            "timestamp" to System.currentTimeMillis(),
+            "timestamp" to now,
             "candidateId" to candidateId,
+            "receiptId" to receiptId,
             "voted" to true,
             "studentId" to sanitizedStudentId,
             "uid" to (currentUid ?: "")
         )
-        voterDbRef?.setValue(voterData)
 
-        // Also record under sanitizedStudentId if valid and distinct for CR dashboard visibility
-        if (sanitizedStudentId.isNotBlank() && sanitizedStudentId != "voter" && sanitizedStudentId != voterKey) {
-            dbRef?.child("voting_controls")?.child(sanitizedDept)?.child(sanitizedSec)?.child("voters")?.child(sanitizedStudentId)?.setValue(voterData)
-        }
-
-        _uiState.update { currentState ->
-            val updatedCandidates = currentState.candidates.map { candidate ->
-                if (candidate.id == candidateId) candidate.copy(votes = candidate.votes + 1)
-                else candidate
+        // Atomically claim the voter slot first so double-taps or concurrent devices cannot double-vote
+        voterDbRef.runTransaction(object : Transaction.Handler {
+            override fun doTransaction(mutableData: MutableData): Transaction.Result {
+                if (mutableData.value != null) {
+                    return Transaction.abort()
+                }
+                mutableData.value = voterData
+                return Transaction.success(mutableData)
             }
 
-            currentState.copy(
-                hasVoted = true,
-                votedCandidateId = candidateId,
-                candidates = updatedCandidates,
-                snackbarMessage = "Vote recorded successfully"
-            )
-        }
+            override fun onComplete(error: DatabaseError?, committed: Boolean, snapshot: DataSnapshot?) {
+                isVotingInProgress = false
+                if (error != null) {
+                    Log.e("StudentPortalViewModel", "Vote transaction failed: ${error.message}")
+                    showToast("Failed to record vote. Check your connection.")
+                    return
+                }
+                if (!committed) {
+                    _uiState.update { it.copy(hasVoted = true, snackbarMessage = "You have already voted") }
+                    return
+                }
+
+                val secCandRef = sectionVotesRef.child("candidates").child(candidateId).child("votes")
+                val rootCandRef = dbRef?.child("candidates")?.child(candidateId)?.child("votes")
+                val incrementHandler = object : Transaction.Handler {
+                    override fun doTransaction(mutableData: MutableData): Transaction.Result {
+                        val currentVotes = mutableData.getValue(Int::class.java) ?: 0
+                        mutableData.value = currentVotes + 1
+                        return Transaction.success(mutableData)
+                    }
+
+                    override fun onComplete(err: DatabaseError?, ok: Boolean, snap: DataSnapshot?) {
+                        if (err != null) {
+                            Log.w("StudentPortalViewModel", "Candidate vote count update warning: ${err.message}")
+                        }
+                    }
+                }
+                secCandRef.runTransaction(incrementHandler)
+                rootCandRef?.runTransaction(incrementHandler)
+
+                if (sanitizedStudentId.isNotBlank() && sanitizedStudentId != "voter" && sanitizedStudentId != "student" && sanitizedStudentId != voterKey) {
+                    sectionVotesRef.child("voters").child(sanitizedStudentId).setValue(voterData)
+                }
+
+                _uiState.update { currentState ->
+                    val updatedCandidates = currentState.candidates.map { candidate ->
+                        if (candidate.id == candidateId) candidate.copy(votes = candidate.votes + 1)
+                        else candidate
+                    }
+                    currentState.copy(
+                        hasVoted = true,
+                        votedCandidateId = candidateId,
+                        receiptId = receiptId,
+                        candidates = updatedCandidates,
+                        snackbarMessage = "Vote recorded successfully"
+                    )
+                }
+            }
+        })
     }
 
     fun openAddClassSheet(manualMode: Boolean = true) {
@@ -1266,7 +1255,17 @@ class StudentPortalViewModel : ViewModel() {
         }
     }
 
-    fun addClass(courseName: String, timeSlot: String, room: String, colorIndex: Int = 0, context: Context? = null) {
+    fun addClass(
+        courseName: String,
+        timeSlot: String,
+        room: String,
+        colorIndex: Int = 0,
+        context: Context? = null,
+        reminderMinutes: Int? = null,
+        reminderNote: String = "",
+        classType: String = "Theory",
+        meetingLink: String = ""
+    ) {
         val currentDayIndex = _uiState.value.selectedDayIndex
         val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
         val dayStr = daysList.getOrElse(currentDayIndex) { "SAT" }
@@ -1278,6 +1277,9 @@ class StudentPortalViewModel : ViewModel() {
         val startStr = timeParts.firstOrNull() ?: "08:15 AM"
         val endStr = if (timeParts.size > 1) timeParts[1] else "09:45 AM"
         val newClassId = "${dayStr}_${cleanCourse}_${startStr}"
+        val cleanType = classType.ifBlank { "Theory" }
+        val cleanNote = reminderNote.trim()
+        val cleanLink = meetingLink.trim()
 
         _uiState.update { currentState ->
             val currentClasses = currentState.classMap[currentDayIndex] ?: emptyList()
@@ -1286,7 +1288,11 @@ class StudentPortalViewModel : ViewModel() {
                 timeSlot = normalizedSlot,
                 courseName = courseName,
                 room = room.ifBlank { "Room TBA" },
-                colorIndex = colorIndex
+                colorIndex = colorIndex,
+                reminderMinutes = reminderMinutes,
+                reminderNote = cleanNote,
+                classType = cleanType,
+                meetingLink = cleanLink
             )
             val updatedClassList = (currentClasses + newClass).sortedBy { startMinutes(it.timeSlot) }
             val updatedClassMap = currentState.classMap.toMutableMap().apply {
@@ -1318,7 +1324,11 @@ class StudentPortalViewModel : ViewModel() {
                 faculty = cleanFaculty.ifBlank { "TBA" },
                 room = room.removePrefix("Room").trim().ifBlank { "TBA" },
                 startTime = startStr,
-                endTime = endStr
+                endTime = endStr,
+                reminderMinutes = reminderMinutes,
+                reminderNote = cleanNote,
+                classType = cleanType,
+                meetingLink = cleanLink
             )
             repo.replaceClassEntries(repo.getClassEntries() + newEntry)
             RoutineNotificationHelper.scheduleAllRoutines(ctx, _uiState.value.classMap)
@@ -1334,18 +1344,29 @@ class StudentPortalViewModel : ViewModel() {
         targetDayIndex: Int,
         colorIndex: Int = 0,
         isReschedule: Boolean = false,
-        context: Context? = null
+        context: Context? = null,
+        reminderMinutes: Int? = originalClass.reminderMinutes,
+        reminderNote: String = originalClass.reminderNote,
+        classType: String = originalClass.classType,
+        meetingLink: String = originalClass.meetingLink
     ) {
         val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
         val oldDayStr = daysList.getOrElse(originalDayIndex) { "SAT" }
         val newDayStr = daysList.getOrElse(targetDayIndex) { oldDayStr }
+        val cleanType = classType.ifBlank { "Theory" }
+        val cleanNote = reminderNote.trim()
+        val cleanLink = meetingLink.trim()
 
         val updatedClass = originalClass.copy(
             courseName = updatedCourseName,
             timeSlot = updatedTimeSlot.ifBlank { originalClass.timeSlot },
             room = updatedRoom.ifBlank { originalClass.room },
             colorIndex = colorIndex,
-            isRescheduled = isReschedule
+            isRescheduled = isReschedule,
+            reminderMinutes = reminderMinutes,
+            reminderNote = cleanNote,
+            classType = cleanType,
+            meetingLink = cleanLink
         )
 
         _uiState.update { currentState ->
@@ -1389,7 +1410,13 @@ class StudentPortalViewModel : ViewModel() {
             )
         }
 
-        if (isReschedule) return
+        if (isReschedule) {
+            val ctx = context ?: appContext
+            if (ctx != null) {
+                RoutineNotificationHelper.scheduleAllRoutines(ctx, _uiState.value.classMap)
+            }
+            return
+        }
 
         try {
             val ctx = context ?: FirebaseDatabase.getInstance().app.applicationContext
@@ -1416,7 +1443,11 @@ class StudentPortalViewModel : ViewModel() {
                 faculty = newFaculty.ifBlank { "TBA" },
                 room = updatedRoom.removePrefix("Room").trim().ifBlank { "TBA" },
                 startTime = newStart,
-                endTime = newEnd
+                endTime = newEnd,
+                reminderMinutes = reminderMinutes,
+                reminderNote = cleanNote,
+                classType = cleanType,
+                meetingLink = cleanLink
             )
 
             repo.updateClassEntry(
@@ -1430,6 +1461,94 @@ class StudentPortalViewModel : ViewModel() {
         } catch (e: Exception) {
             e.printStackTrace()
         }
+    }
+
+    fun toggleCancelClassToday(classModel: ClassModel, dayIndex: Int, context: Context) {
+        val repo = RoutineRepository(context)
+        val nowCancelled = repo.toggleCancelledForToday(classModel.id)
+
+        _uiState.update { currentState ->
+            val mutableMap = currentState.classMap.mapValues { it.value.toMutableList() }.toMutableMap()
+            val list = mutableMap[dayIndex] ?: mutableListOf()
+            val idx = list.indexOfFirst { it.id == classModel.id }
+            if (idx != -1) {
+                list[idx] = list[idx].copy(isCancelledToday = nowCancelled)
+                mutableMap[dayIndex] = list
+            }
+            currentState.copy(
+                classMap = mutableMap,
+                isAddClassSheetOpen = false,
+                editingClass = null,
+                editingClassDayIndex = null,
+                snackbarMessage = if (nowCancelled) "Marked cancelled for today" else "Class restored for today"
+            )
+        }
+
+        RoutineNotificationHelper.scheduleAllRoutines(context, _uiState.value.classMap)
+    }
+
+    fun duplicateClassToDay(classModel: ClassModel, targetDayIndex: Int, context: Context) {
+        val daysList = listOf("SAT", "SUN", "MON", "TUE", "WED", "THR", "FRI")
+        val dayDisplayNames = listOf("Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday")
+        val targetDayStr = daysList.getOrElse(targetDayIndex) { return }
+        val targetDayName = dayDisplayNames.getOrElse(targetDayIndex) { targetDayStr }
+
+        val hasParen = classModel.courseName.contains("(") && classModel.courseName.contains(")")
+        val cleanCourse = if (hasParen) classModel.courseName.substringBefore("(").trim() else classModel.courseName.trim()
+        val cleanFaculty = if (hasParen) classModel.courseName.substringAfter("(").substringBefore(")").trim() else "TBA"
+        val timeParts = classModel.timeSlot.split("-", "–").map { it.trim() }
+        val startStr = timeParts.firstOrNull() ?: "08:15 AM"
+        val endStr = if (timeParts.size > 1) timeParts[1] else "09:45 AM"
+        val newClassId = "${targetDayStr}_${cleanCourse}_${startStr}"
+
+        val copiedClass = classModel.copy(
+            id = newClassId,
+            attendanceState = null,
+            isRescheduled = false,
+            isCancelledToday = false
+        )
+
+        _uiState.update { currentState ->
+            val mutableMap = currentState.classMap.mapValues { it.value.toMutableList() }.toMutableMap()
+            val list = mutableMap[targetDayIndex] ?: mutableListOf()
+            if (list.any { it.courseName == copiedClass.courseName && it.timeSlot == copiedClass.timeSlot }) {
+                return@update currentState.copy(snackbarMessage = "Already exists on $targetDayName")
+            }
+            list.add(copiedClass)
+            list.sortBy { startMinutes(it.timeSlot) }
+            mutableMap[targetDayIndex] = list
+
+            val updatedDays = currentState.scheduleDays.map { day ->
+                if (day.dayIndex == targetDayIndex) day.copy(hasClasses = true) else day
+            }
+            currentState.copy(
+                classMap = mutableMap,
+                scheduleDays = updatedDays,
+                snackbarMessage = "Copied to $targetDayName"
+            )
+        }
+
+        try {
+            val repo = RoutineRepository(context)
+            classModel.colorIndex?.let { repo.saveClassAccentColor(newClassId, classModel.courseName, it) }
+            val newEntry = ClassEntry(
+                day = targetDayStr,
+                course = cleanCourse,
+                faculty = cleanFaculty.ifBlank { "TBA" },
+                room = classModel.room.removePrefix("Room").trim().ifBlank { "TBA" },
+                startTime = startStr,
+                endTime = endStr,
+                reminderMinutes = classModel.reminderMinutes,
+                reminderNote = classModel.reminderNote,
+                classType = classModel.classType,
+                meetingLink = classModel.meetingLink
+            )
+            val existing = repo.getClassEntries()
+            if (existing.none { it.day.equals(targetDayStr, ignoreCase = true) && it.course == newEntry.course && it.startTime == newEntry.startTime }) {
+                repo.replaceClassEntries(existing + newEntry)
+            }
+            RoutineNotificationHelper.scheduleAllRoutines(context, _uiState.value.classMap)
+        } catch (_: Exception) {}
     }
 
     fun revertRescheduledClass(
@@ -2093,32 +2212,50 @@ class StudentPortalViewModel : ViewModel() {
     }
 
     fun updateSection(newSection: String, context: Context) {
+        val cleanSection = newSection.trim()
+        if (cleanSection.isBlank()) return
         val session = SessionManager(context)
-        session.setUserSection(newSection)
+        session.setUserSection(cleanSection)
+
+        val oldSanitizedSec = sanitizedSec
+        rawSec = cleanSection
+        sanitizedSec = sanitizeSection(cleanSection)
+
+        // Unsubscribe old section FCM topic and subscribe new section topic
+        if (oldSanitizedSec != sanitizedSec) {
+            FcmTopicHelper.unsubscribeStudent(sanitizedDept, oldSanitizedSec)
+            FcmTopicHelper.subscribeStudent(sanitizedDept, sanitizedSec)
+        }
 
         val uid = FirebaseAuth.getInstance().currentUser?.uid
         val dbRef = FirebaseDatabase.getInstance("https://crconnect-58521-default-rtdb.firebaseio.com").getReference("crconnect_db")
         if (uid != null) {
-            dbRef.child("users").child(uid).child("section").setValue(newSection)
+            dbRef.child("users").child(uid).child("section").setValue(cleanSection)
         }
-        if (sanitizedStudentId.isNotBlank()) {
-            dbRef.child("users").child(sanitizedStudentId).child("section").setValue(newSection)
+        if (sanitizedStudentId.isNotBlank() && sanitizedStudentId != "voter" && sanitizedStudentId != "student") {
+            dbRef.child("users").child(sanitizedStudentId).child("section").setValue(cleanSection)
         }
 
         val firestore = FirebaseFirestore.getInstance()
         if (uid != null) {
-            firestore.collection("users").document(uid).update("section", newSection)
+            firestore.collection("users").document(uid).set(mapOf("section" to cleanSection), SetOptions.merge())
         }
-        if (sanitizedStudentId.isNotBlank()) {
-            firestore.collection("users").document(sanitizedStudentId).update("section", newSection)
+        if (sanitizedStudentId.isNotBlank() && sanitizedStudentId != "voter" && sanitizedStudentId != "student") {
+            firestore.collection("users").document(sanitizedStudentId).set(mapOf("section" to cleanSection), SetOptions.merge())
         }
 
         _uiState.update { currentState ->
             currentState.copy(
-                profile = currentState.profile.copy(section = newSection)
+                profile = currentState.profile.copy(section = cleanSection)
             )
         }
-        showToast("Section updated successfully to $newSection")
+
+        // Rebind RTDB listeners to the new section so old section listeners do not leak
+        if (oldSanitizedSec != sanitizedSec) {
+            setupFirebaseRealtimeDatabase()
+            setupFirestoreRoutines()
+        }
+        showToast("Section updated successfully to $cleanSection")
     }
 
     fun updateStudentId(newId: String, context: Context) {
@@ -2167,6 +2304,11 @@ class StudentPortalViewModel : ViewModel() {
             firestore.collection("users").document(sanitizedEmail).set(updateMap, mergeOpt)
         }
         firestore.collection("users").document(sanitizedStudentId).set(updateMap, mergeOpt)
+
+        // Rebind voter listener if not authenticated with Firebase UID
+        if (uid.isNullOrBlank()) {
+            setupFirebaseRealtimeDatabase()
+        }
 
         showToast("Student ID updated successfully")
     }
@@ -2407,18 +2549,35 @@ class StudentPortalViewModel : ViewModel() {
         }
     }
 
+    fun cleanupForLogout(context: Context) {
+        FcmTopicHelper.unsubscribeStudent(sanitizedDept, sanitizedSec)
+        RoutineNotificationHelper.cancelAllRoutineAlarms(context)
+        detachAllListeners()
+        isInitialized = false
+    }
+
+    private fun detachAllListeners() {
+        stopTimerLoop()
+        announcementRunnable?.let { announcementHandler.removeCallbacks(it) }
+        announcementRunnable = null
+        candidatesListener?.let { candidatesRef?.removeEventListener(it) }
+        candidatesListener = null
+        gateControlListener?.let { gateControlRef?.removeEventListener(it) }
+        gateControlListener = null
+        voterListener?.let { voterRef?.removeEventListener(it) }
+        voterListener = null
+        announcementsListener?.let { announcementsRef?.removeEventListener(it) }
+        announcementsListener = null
+        userLiveProfileListener?.let { userLiveProfileRef?.removeEventListener(it) }
+        userLiveProfileListener = null
+        rtdbRoutineListener?.let { rtdbRoutineRef?.removeEventListener(it) }
+        rtdbRoutineListener = null
+        firestoreRegistration?.remove()
+        firestoreRegistration = null
+    }
+
     override fun onCleared() {
         super.onCleared()
-        stopTimerLoop()
-        candidatesListener?.let { candidatesRef?.removeEventListener(it) }
-        gateControlListener?.let { gateControlRef?.removeEventListener(it) }
-        voterListener?.let { voterRef?.removeEventListener(it) }
-        announcementsListener?.let { announcementsRef?.removeEventListener(it) }
-        userRoleListener?.let { userRoleRef?.removeEventListener(it) }
-        userProfileImgListener?.let { userProfileImgRef?.removeEventListener(it) }
-        userCgpaListener?.let { userCgpaRef?.removeEventListener(it) }
-        userLiveProfileListener?.let { userLiveProfileRef?.removeEventListener(it) }
-        rtdbRoutineListener?.let { rtdbRoutineRef?.removeEventListener(it) }
-        firestoreRegistration?.remove()
+        detachAllListeners()
     }
 }

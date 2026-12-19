@@ -1,5 +1,6 @@
 package com.example.crconnect.student
 
+import androidx.annotation.Keep
 import com.example.crconnect.SessionManager
 import java.io.File
 import java.text.SimpleDateFormat
@@ -29,7 +30,12 @@ data class ClassModel(
     val room: String,
     val attendanceState: String? = null,
     val colorIndex: Int? = null,
-    val isRescheduled: Boolean = false
+    val isRescheduled: Boolean = false,
+    val reminderMinutes: Int? = null,
+    val reminderNote: String = "",
+    val classType: String = "Theory",
+    val meetingLink: String = "",
+    val isCancelledToday: Boolean = false
 )
 
 enum class ClassTimingStatus {
@@ -45,6 +51,7 @@ fun endMinutes(timeSlot: String): Int {
     return if (parsed > 0) parsed else startMinutes(timeSlot) + 90
 }
 
+@Keep
 data class WeeklyAttendanceArchive(
     val weekKey: String = "",
     val dateRange: String = "",
@@ -81,26 +88,38 @@ fun getTodayOffsetFromSunday(): Int {
     }
 }
 
-fun getClassTimingStatus(dayIndex: Int, timeSlot: String): ClassTimingStatus {
-    val todayOffset = getTodayOffsetFromSunday()
-    val classDayOffset = getDayOffsetFromSunday(dayIndex)
+fun resolveClassTimingStatus(
+    dayIndex: Int,
+    todayDayIndex: Int,
+    currentMinutes: Int,
+    startMins: Int,
+    endMins: Int,
+    weekOffset: Int = 0
+): ClassTimingStatus {
+    if (weekOffset < 0) return ClassTimingStatus.PAST
+    if (weekOffset > 0) return ClassTimingStatus.FUTURE
 
-    if (classDayOffset < todayOffset) {
-        return ClassTimingStatus.PAST
-    } else if (classDayOffset > todayOffset) {
-        return ClassTimingStatus.FUTURE
-    } else {
-        val cal = Calendar.getInstance()
-        val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        val startMins = startMinutes(timeSlot)
-        val endMins = endMinutes(timeSlot)
-
-        return when {
-            currentMinutes < startMins -> ClassTimingStatus.FUTURE
-            currentMinutes > endMins -> ClassTimingStatus.PAST
-            else -> ClassTimingStatus.LIVE_NOW
-        }
+    // Routine week runs Sat (0) -> Sun (1) -> ... -> Fri (6)
+    return when {
+        dayIndex < todayDayIndex -> ClassTimingStatus.PAST
+        dayIndex > todayDayIndex -> ClassTimingStatus.FUTURE
+        currentMinutes < startMins -> ClassTimingStatus.FUTURE
+        currentMinutes > endMins -> ClassTimingStatus.PAST
+        else -> ClassTimingStatus.LIVE_NOW
     }
+}
+
+fun getClassTimingStatus(dayIndex: Int, timeSlot: String, weekOffset: Int = 0): ClassTimingStatus {
+    val cal = Calendar.getInstance()
+    val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    return resolveClassTimingStatus(
+        dayIndex = dayIndex,
+        todayDayIndex = getTodayDayIndex(),
+        currentMinutes = currentMinutes,
+        startMins = startMinutes(timeSlot),
+        endMins = endMinutes(timeSlot),
+        weekOffset = weekOffset
+    )
 }
 
 data class ClassTimeRange(
@@ -411,7 +430,7 @@ data class StudentPortalUiState(
     val themeMode: String = SessionManager.THEME_SYSTEM,
     val hasVoted: Boolean = false,
     val votedCandidateId: String? = null,
-    val receiptId: String = "CR-839201",
+    val receiptId: String = "",
     val selectedDayIndex: Int = getTodayDayIndex(),
     val currentWeekOffset: Int = 0,
     val candidates: List<CandidateModel> = emptyList(),
