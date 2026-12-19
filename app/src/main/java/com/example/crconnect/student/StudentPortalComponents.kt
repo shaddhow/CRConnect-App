@@ -169,8 +169,8 @@ fun PrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Primary,
             contentColor = Color.White,
-            disabledContainerColor = DisabledBg,
-            disabledContentColor = DisabledText
+            disabledContainerColor = if (LocalIsDarkTheme.current) Color(0xFF1E293B) else DisabledBg,
+            disabledContentColor = if (LocalIsDarkTheme.current) Color(0xFF64748B) else DisabledText
         )
     ) {
         Row(
@@ -207,10 +207,11 @@ fun SecondaryButton(
     icon: ImageVector? = null,
     isDanger: Boolean = false
 ) {
+    val isDark = LocalIsDarkTheme.current
     val contentColor = when {
-        !enabled -> DisabledText
-        isDanger -> ErrorColor
-        else -> Primary
+        !enabled -> if (isDark) Color(0xFF64748B) else DisabledText
+        isDanger -> if (isDark) Color(0xFFF87171) else ErrorColor
+        else -> if (isDark) Color(0xFF60A5FA) else Primary
     }
     OutlinedButton(
         onClick = onClick,
@@ -220,17 +221,19 @@ fun SecondaryButton(
             .height(52.dp),
         shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (isDanger) DangerTint else MaterialTheme.colorScheme.surface,
+            containerColor = if (isDanger) {
+                if (isDark) Color(0x1FEF4444) else DangerTint
+            } else MaterialTheme.colorScheme.surface,
             contentColor = contentColor,
-            disabledContainerColor = DisabledBg,
-            disabledContentColor = DisabledText
+            disabledContainerColor = if (isDark) Color(0xFF1E293B) else DisabledBg,
+            disabledContentColor = if (isDark) Color(0xFF64748B) else DisabledText
         ),
         border = BorderStroke(
             width = 1.5.dp,
             color = when {
-                !enabled -> DisabledBg
-                isDanger -> DangerBorder
-                else -> Primary
+                !enabled -> if (isDark) Color(0xFF334155) else DisabledBg
+                isDanger -> if (isDark) Color(0x44EF4444) else DangerBorder
+                else -> if (isDark) Color(0xFF60A5FA) else Primary
             }
         )
     ) {

@@ -1462,7 +1462,7 @@ fun ProfileTab(
                             fontFamily = PlusJakartaSansFontFamily,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isUpdateAvailable) Color(0xFFA5B4FC) else emeraldAccent,
+                            color = if (isUpdateAvailable) (if (isDark) Color(0xFFA5B4FC) else Color(0xFF4F46E5)) else emeraldAccent,
                             modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }

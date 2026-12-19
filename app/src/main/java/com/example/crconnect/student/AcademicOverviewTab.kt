@@ -1067,7 +1067,7 @@ fun AcademicOverviewTab(
                                         fontFamily = PlusJakartaSansFontFamily,
                                         fontSize = 10.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF60A5FA),
+                                        color = if (isDark) Color(0xFF60A5FA) else Color(0xFF0284C7),
                                         maxLines = 1,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )

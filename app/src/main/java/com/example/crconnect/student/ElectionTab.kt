@@ -471,16 +471,19 @@ private fun CandidatesSubTabContent(
                                 )
                             }
 
+                            val isDark = LocalIsDarkTheme.current
                             if (isVotedForThis) {
                                 Button(
                                     onClick = { },
                                     enabled = false,
                                     shape = RoundedCornerShape(12.dp),
                                     colors = ButtonDefaults.buttonColors(
-                                        disabledContainerColor = SuccessTint,
-                                        disabledContentColor = SuccessText
+                                        disabledContainerColor = if (isDark) Color(0xFF0D3B24) else SuccessTint,
+                                        disabledContentColor = if (isDark) Color(0xFF4ADE80) else SuccessText
                                     ),
-                                    border = ButtonDefaults.outlinedButtonBorder.copy(brush = SolidColor(SuccessBorder)),
+                                    border = ButtonDefaults.outlinedButtonBorder.copy(
+                                        brush = SolidColor(if (isDark) Color(0xFF15803D) else SuccessBorder)
+                                    ),
                                     modifier = Modifier
                                         .height(42.dp)
                                         .padding(horizontal = 4.dp)

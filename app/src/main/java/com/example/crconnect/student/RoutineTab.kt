@@ -14,8 +14,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -30,6 +32,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -77,6 +81,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -87,7 +92,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CameraAlt
@@ -137,6 +141,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,6 +153,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -1133,6 +1139,10 @@ fun RoutineTab(
         val weekChipBg = if (isDark) Color(0xFF1B2547) else Color(0xFFEAF1FF)
         val weekChipInk = if (isDark) Color(0xFFA9C0FF) else Color(0xFF1D4ED8)
         val weekShadowColor = if (isDark) Color(0x73000000) else Color(0x1A1E3C78)
+        val density = LocalDensity.current
+        val dayDragStepPx = with(density) { 44.dp.toPx() }
+        val latestScheduleDays by rememberUpdatedState(uiState.scheduleDays)
+        val latestSelectedDayIndex by rememberUpdatedState(uiState.selectedDayIndex)
 
         Box(
             modifier = Modifier
@@ -1146,31 +1156,27 @@ fun RoutineTab(
                 .clip(RoundedCornerShape(28.dp))
                 .background(weekSurface)
                 .border(1.dp, weekLine, RoundedCornerShape(28.dp))
-                .pointerInput(uiState.scheduleDays, uiState.selectedDayIndex) {
+                .pointerInput(dayDragStepPx) {
                     detectHorizontalDragGestures(
                         onDragStart = { dragOffsetX = 0f },
                         onHorizontalDrag = { _, dragAmount ->
-                            dragOffsetX += dragAmount
-                            val threshold = 18f
-                            if (dragOffsetX < -threshold) {
-                                val currentIndex = uiState.scheduleDays.indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
-                                if (currentIndex >= 0 && currentIndex < uiState.scheduleDays.size - 1) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    HapticUtils.lightClick(view)
-                                    onDaySelected(uiState.scheduleDays[currentIndex + 1].dayIndex)
-                                    dragOffsetX = 0f
-                                }
-                            } else if (dragOffsetX > threshold) {
-                                val currentIndex = uiState.scheduleDays.indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
-                                if (currentIndex > 0) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    HapticUtils.lightClick(view)
-                                    onDaySelected(uiState.scheduleDays[currentIndex - 1].dayIndex)
-                                    dragOffsetX = 0f
-                                }
+                            val days = latestScheduleDays
+                            val currentSlot = days.indexOfFirst { it.dayIndex == latestSelectedDayIndex }
+                            val (nextSlot, remaining) = consumeHorizontalDayDragStep(
+                                accumulatedDragPx = dragOffsetX + dragAmount,
+                                thresholdPx = dayDragStepPx,
+                                currentSlotIndex = currentSlot,
+                                slotCount = days.size
+                            )
+                            dragOffsetX = remaining
+                            if (nextSlot != null) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                HapticUtils.lightClick(view)
+                                onDaySelected(days[nextSlot].dayIndex)
                             }
                         },
-                        onDragEnd = { dragOffsetX = 0f }
+                        onDragEnd = { dragOffsetX = 0f },
+                        onDragCancel = { dragOffsetX = 0f }
                     )
                 }
                 .padding(start = 14.dp, end = 14.dp, top = 18.dp, bottom = 16.dp)
@@ -1289,107 +1295,155 @@ fun RoutineTab(
                     }
                 }
 
-                // 7-Day Grid (.days: 7 equal cols, 4dp gap, -2dp lift + glow on selected)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    uiState.scheduleDays.forEach { day ->
-                        val dayClasses = uiState.classMap[day.dayIndex] ?: emptyList()
-                        val isSelected = day.dayIndex == uiState.selectedDayIndex
-                        val isToday = uiState.currentWeekOffset == 0 && day.dayIndex == todayDayIndex
-                        val hasClasses = dayClasses.isNotEmpty()
-                        val dotCount = dayClasses.size.coerceAtMost(3)
+                // 7-Day Grid (.days: 7 equal cols, 4dp gap, continuous sliding pill + -2dp lift)
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val slotCount = uiState.scheduleDays.size.coerceAtLeast(1)
+                    val slotGap = 4.dp
+                    val slotWidth = ((maxWidth - slotGap * (slotCount - 1)) / slotCount).coerceAtLeast(0.dp)
+                    val selectedSlotIndex = uiState.scheduleDays
+                        .indexOfFirst { it.dayIndex == uiState.selectedDayIndex }
+                        .coerceAtLeast(0)
+                    val targetPillOffset = computeDayStripPillOffsetDp(
+                        totalWidthDp = maxWidth.value,
+                        slotGapDp = slotGap.value,
+                        slotCount = slotCount,
+                        selectedSlotIndex = selectedSlotIndex
+                    ).dp
+                    val pillOffsetX by animateDpAsState(
+                        targetValue = targetPillOffset,
+                        animationSpec = spring(
+                            dampingRatio = 0.88f,
+                            stiffness = 220f
+                        ),
+                        label = "weekDaySlidingPillOffset"
+                    )
 
-                        val dayBg by animateColorAsState(
-                            targetValue = if (isSelected) weekAccent else Color.Transparent,
-                            animationSpec = tween(200),
-                            label = "dayBg_${day.dayIndex}"
-                        )
-                        val liftY by animateDpAsState(
-                            targetValue = if (isSelected) (-2).dp else 0.dp,
-                            animationSpec = tween(200),
-                            label = "dayLift_${day.dayIndex}"
-                        )
-                        val titleShortName = remember(day.shortName) {
-                            day.shortName.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+                    if (uiState.scheduleDays.isNotEmpty()) {
+                        Box(modifier = Modifier.matchParentSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = pillOffsetX, y = (-2).dp)
+                                    .width(slotWidth)
+                                    .fillMaxHeight()
+                                    .shadow(
+                                        elevation = 8.dp,
+                                        shape = RoundedCornerShape(18.dp),
+                                        ambientColor = weekAccent.copy(alpha = 0.45f),
+                                        spotColor = weekAccent.copy(alpha = 0.45f)
+                                    )
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(weekAccent)
+                            )
                         }
+                    }
 
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .offset(y = liftY)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.shadow(
-                                            elevation = 8.dp,
-                                            shape = RoundedCornerShape(18.dp),
-                                            ambientColor = weekAccent.copy(alpha = 0.45f),
-                                            spotColor = weekAccent.copy(alpha = 0.45f)
-                                        )
-                                    } else {
-                                        Modifier
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(slotGap),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        uiState.scheduleDays.forEach { day ->
+                            val dayClasses = uiState.classMap[day.dayIndex] ?: emptyList()
+                            val isSelected = day.dayIndex == uiState.selectedDayIndex
+                            val isToday = uiState.currentWeekOffset == 0 && day.dayIndex == todayDayIndex
+                            val hasClasses = dayClasses.isNotEmpty()
+                            val dotCount = dayClasses.size.coerceAtMost(3)
+
+                            val liftY by animateDpAsState(
+                                targetValue = if (isSelected) (-2).dp else 0.dp,
+                                animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+                                label = "dayLift_${day.dayIndex}"
+                            )
+                            val titleColor by animateColorAsState(
+                                targetValue = if (isSelected) Color.White.copy(alpha = 0.85f) else weekMute,
+                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                label = "dayTitleColor_${day.dayIndex}"
+                            )
+                            val dateColor by animateColorAsState(
+                                targetValue = when {
+                                    isSelected -> Color.White
+                                    hasClasses -> weekInk
+                                    else -> weekMute
+                                },
+                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                label = "dayDateColor_${day.dayIndex}"
+                            )
+                            val dotColor by animateColorAsState(
+                                targetValue = if (isSelected) Color.White else weekAccent,
+                                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                                label = "dayDotColor_${day.dayIndex}"
+                            )
+                            val todayBorderAlpha by animateFloatAsState(
+                                targetValue = if (isToday && !isSelected) 1f else 0f,
+                                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                                label = "todayBorder_${day.dayIndex}"
+                            )
+                            val titleShortName = remember(day.shortName) {
+                                day.shortName.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .offset(y = liftY)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .then(
+                                        if (todayBorderAlpha > 0.01f) {
+                                            Modifier.border(
+                                                1.5.dp,
+                                                weekAccent.copy(alpha = todayBorderAlpha),
+                                                RoundedCornerShape(18.dp)
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        if (!isSelected) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            HapticUtils.lightClick(view)
+                                            onDaySelected(day.dayIndex)
+                                        }
                                     }
-                                )
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(dayBg)
-                                .then(
-                                    if (isToday && !isSelected) {
-                                        Modifier.border(1.5.dp, weekAccent, RoundedCornerShape(18.dp))
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    if (!isSelected) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        HapticUtils.lightClick(view)
-                                        onDaySelected(day.dayIndex)
-                                    }
-                                }
-                                .padding(top = 10.dp, bottom = 9.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    .padding(top = 10.dp, bottom = 9.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = titleShortName,
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isSelected) Color.White.copy(alpha = 0.85f) else weekMute,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = day.dateNumber.toString(),
-                                    fontFamily = PlusJakartaSansFontFamily,
-                                    fontSize = 18.sp,
-                                    fontWeight = if (isSelected || hasClasses) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                    color = when {
-                                        isSelected -> Color.White
-                                        hasClasses -> weekInk
-                                        else -> weekMute
-                                    },
-                                    maxLines = 1
-                                )
-                                Row(
-                                    modifier = Modifier.height(5.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    repeat(dotCount) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(if (isSelected) Color.White else weekAccent)
-                                        )
+                                    Text(
+                                        text = titleShortName,
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = titleColor,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = day.dateNumber.toString(),
+                                        fontFamily = PlusJakartaSansFontFamily,
+                                        fontSize = 18.sp,
+                                        fontWeight = if (isSelected || hasClasses) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = dateColor,
+                                        maxLines = 1
+                                    )
+                                    Row(
+                                        modifier = Modifier.height(5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        repeat(dotCount) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(5.dp)
+                                                    .clip(CircleShape)
+                                                    .background(dotColor)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1412,176 +1466,211 @@ fun RoutineTab(
                 } else {
                     ""
                 }
-                if (legendText.isNotBlank()) {
-                    Text(
-                        text = legendText,
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = weekMute,
-                        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp)
-                    )
-                }
-            }
-        }
-
-        // 6. SECTION HEADER ROW
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "${getDayFullName(selectedDay.shortName)} classes",
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540)
-                )
-                Text(
-                    text = formatTimeRangeForDay(classesForSelectedDay),
-                    fontFamily = PlusJakartaSansFontFamily,
-                    fontSize = 13.sp,
-                    color = if (isDark) Color(0xFF6B7F9E) else Color(0xFF8898B0)
-                )
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (classesForSelectedDay.isNotEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(if (isDark) Color(0x1F3B82F6) else Color(0x140066FF))
-                            .border(1.dp, if (isDark) Color(0x3360A5FA) else Color(0x280066FF), CircleShape)
-                            .clickable {
-                                val dayFull = getDayFullName(selectedDay.shortName)
-                                val shareText = formatDayRoutineShareText(dayFull, classesForSelectedDay)
-                                try {
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, "Share $dayFull Routine"))
-                                } catch (_: Exception) {
-                                    onShowToast("Unable to share routine")
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = "Share day routine",
-                            tint = Color(0xFF3B82F6),
-                            modifier = Modifier.size(15.dp)
+                Crossfade(
+                    targetState = legendText,
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+                    label = "weekDayLegendCrossfade"
+                ) { animatedLegend ->
+                    if (animatedLegend.isNotBlank()) {
+                        Text(
+                            text = animatedLegend,
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = weekMute,
+                            modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 12.dp)
                         )
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(if (isDark) Color(0x263B82F6) else Color(0x1A3B82F6))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (classesForSelectedDay.isNotEmpty()) "${classesForSelectedDay.size} ${if (classesForSelectedDay.size == 1) "class" else "classes"}" else "No classes",
-                        fontFamily = PlusJakartaSansFontFamily,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF3B82F6)
-                    )
-                }
             }
         }
 
-        // 7. TIMELINE CLASS CARDS LIST
-        if (classesForSelectedDay.isNotEmpty()) {
+        // 6 & 7. DIRECTIONAL ANIMATED DAY HEADER + TIMELINE CLASS CARDS LIST
+        AnimatedContent(
+            targetState = uiState.selectedDayIndex,
+            transitionSpec = {
+                val direction = resolveDaySwitchDirection(
+                    scheduleDays = uiState.scheduleDays,
+                    initialDayIndex = initialState,
+                    targetDayIndex = targetState
+                )
+                (fadeIn(animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)) { fullWidth ->
+                        direction * (fullWidth / 12)
+                    }).togetherWith(
+                    fadeOut(animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing)) +
+                        slideOutHorizontally(animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)) { fullWidth ->
+                            -direction * (fullWidth / 16)
+                        }
+                ).using(SizeTransform(clip = false))
+            },
+            label = "RoutineSelectedDayContentTransition"
+        ) { animatedDayIndex ->
+            val sectionDay = uiState.scheduleDays.find { it.dayIndex == animatedDayIndex } ?: selectedDay
+            val sectionClasses = remember(uiState.classMap, animatedDayIndex) {
+                (uiState.classMap[animatedDayIndex] ?: emptyList()).sortedBy { startMinutes(it.timeSlot) }
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(0.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                classesForSelectedDay.forEachIndexed { index, classModel ->
-                    val isLive = getClassTimingStatus(uiState.selectedDayIndex, classModel.timeSlot) == ClassTimingStatus.LIVE_NOW
-                    val isInspection = LocalInspectionMode.current
-                    val savedColor = classModel.colorIndex ?: remember(classModel.id, classModel.courseName, isInspection) {
-                        if (isInspection) null else RoutineRepository(context).getClassAccentColor(classModel.id, classModel.courseName)
+                // 6. SECTION HEADER ROW
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "${getDayFullName(sectionDay.shortName)} classes",
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDark) Color(0xFFE8F0FE) else Color(0xFF1A2540)
+                        )
+                        Text(
+                            text = formatTimeRangeForDay(sectionClasses),
+                            fontFamily = PlusJakartaSansFontFamily,
+                            fontSize = 13.sp,
+                            color = if (isDark) Color(0xFF6B7F9E) else Color(0xFF8898B0)
+                        )
                     }
-                    val colorVariant = if (isLive) {
-                        CardColorVariant.GREEN
-                    } else if (savedColor != null) {
-                        CardColorVariant.forPaletteIndex(savedColor)
-                    } else {
-                        CardColorVariant.forCourse(classModel.courseName, isLive = false)
-                    }
-                    val isLastItem = index == classesForSelectedDay.size - 1
 
-                    TimelineRowItem(
-                        classModel = classModel,
-                        dayIndex = uiState.selectedDayIndex,
-                        colorVariant = colorVariant,
-                        isLastItem = isLastItem,
-                        currentTimeMillis = currentTimeMillis,
-                        onAttendanceChanged = { target ->
-                            onToggleAttendance(classModel.id, target, uiState.selectedDayIndex)
-                        },
-                        onEditClick = {
-                            onOpenEditClass(classModel, uiState.selectedDayIndex)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (sectionClasses.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isDark) Color(0x1F3B82F6) else Color(0x140066FF))
+                                    .border(1.dp, if (isDark) Color(0x3360A5FA) else Color(0x280066FF), CircleShape)
+                                    .clickable {
+                                        val dayFull = getDayFullName(sectionDay.shortName)
+                                        val shareText = formatDayRoutineShareText(dayFull, sectionClasses)
+                                        try {
+                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, shareText)
+                                            }
+                                            context.startActivity(Intent.createChooser(sendIntent, "Share $dayFull Routine"))
+                                        } catch (_: Exception) {
+                                            onShowToast("Unable to share routine")
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Share,
+                                    contentDescription = "Share day routine",
+                                    tint = Color(0xFF3B82F6),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(if (isDark) Color(0x263B82F6) else Color(0x1A3B82F6))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = if (sectionClasses.isNotEmpty()) "${sectionClasses.size} ${if (sectionClasses.size == 1) "class" else "classes"}" else "No classes",
+                                fontFamily = PlusJakartaSansFontFamily,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF3B82F6)
+                            )
+                        }
+                    }
+                }
+
+                // 7. TIMELINE CLASS CARDS LIST
+                if (sectionClasses.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        sectionClasses.forEachIndexed { index, classModel ->
+                            val isLive = getClassTimingStatus(animatedDayIndex, classModel.timeSlot) == ClassTimingStatus.LIVE_NOW
+                            val isInspection = LocalInspectionMode.current
+                            val savedColor = classModel.colorIndex ?: remember(classModel.id, classModel.courseName, isInspection) {
+                                if (isInspection) null else RoutineRepository(context).getClassAccentColor(classModel.id, classModel.courseName)
+                            }
+                            val colorVariant = if (isLive) {
+                                CardColorVariant.GREEN
+                            } else if (savedColor != null) {
+                                CardColorVariant.forPaletteIndex(savedColor)
+                            } else {
+                                CardColorVariant.forCourse(classModel.courseName, isLive = false)
+                            }
+                            val isLastItem = index == sectionClasses.size - 1
+
+                            TimelineRowItem(
+                                classModel = classModel,
+                                dayIndex = animatedDayIndex,
+                                colorVariant = colorVariant,
+                                isLastItem = isLastItem,
+                                currentTimeMillis = currentTimeMillis,
+                                onAttendanceChanged = { target ->
+                                    onToggleAttendance(classModel.id, target, animatedDayIndex)
+                                },
+                                onEditClick = {
+                                    onOpenEditClass(classModel, animatedDayIndex)
+                                }
+                            )
+                        }
+                    }
+                } else if (isOverallRoutineEmpty) {
+                    // EMPTY STATE 2 — No routine at all (Onboarding)
+                    RoutineOnboardingEmptyCard(
+                        isDark = isDark,
+                        onScanCamera = onScanCameraClick,
+                        onChooseGallery = onChooseGalleryClick,
+                        onAddManually = onOpenAddClass
+                    )
+                } else {
+                    // EMPTY STATE 1 — Off-day with Next Active Day Preview
+                    val nextPreview = remember(uiState.classMap, animatedDayIndex, uiState.scheduleDays) {
+                        var result: Triple<Int, String, Pair<Int, ClassModel>>? = null
+                        for (step in 1..6) {
+                            val candidateIdx = (animatedDayIndex + step) % 7
+                            val classes = (uiState.classMap[candidateIdx] ?: emptyList()).sortedBy { startMinutes(it.timeSlot) }
+                            if (classes.isNotEmpty()) {
+                                val nextDayObj = uiState.scheduleDays.find { it.dayIndex == candidateIdx }
+                                val dName = nextDayObj?.shortName?.let { getDayFullName(it) } ?: "Next Day"
+                                result = Triple(candidateIdx, dName, Pair(classes.size, classes.first()))
+                                break
+                            }
+                        }
+                        result
+                    }
+                    val nextDayIdxFound = nextPreview?.first
+                    val firstClass = nextPreview?.third?.second
+                    val firstTime = firstClass?.timeSlot?.split("-", "–")?.firstOrNull()?.trim()
+                    val firstCourse = firstClass?.courseName?.let {
+                        if (it.contains("(")) it.substringBefore("(").trim() else it
+                    }
+
+                    RoutineDayEmptyCard(
+                        isDark = isDark,
+                        dayName = getDayFullName(sectionDay.shortName),
+                        nextDayName = nextPreview?.second,
+                        nextDayClassCount = nextPreview?.third?.first ?: 0,
+                        nextDayFirstTime = firstTime,
+                        nextDayFirstCourse = firstCourse,
+                        onJumpToNextDay = nextDayIdxFound?.let { targetIdx ->
+                            { onDaySelected(targetIdx) }
+                        },
+                        onAddClass = onOpenAddClass
                     )
                 }
             }
-        } else if (isOverallRoutineEmpty) {
-            // EMPTY STATE 2 — No routine at all (Onboarding)
-            RoutineOnboardingEmptyCard(
-                isDark = isDark,
-                onScanCamera = onScanCameraClick,
-                onChooseGallery = onChooseGalleryClick,
-                onAddManually = onOpenAddClass
-            )
-        } else {
-            // EMPTY STATE 1 — Off-day with Next Active Day Preview
-            var nextDayIdxFound by remember { mutableStateOf<Int?>(null) }
-            val nextPreview = remember(uiState.classMap, uiState.selectedDayIndex, uiState.scheduleDays) {
-                val currentDay = uiState.selectedDayIndex
-                var result: Triple<Int, String, Pair<Int, ClassModel>>? = null
-                for (step in 1..6) {
-                    val candidateIdx = (currentDay + step) % 7
-                    val classes = (uiState.classMap[candidateIdx] ?: emptyList()).sortedBy { startMinutes(it.timeSlot) }
-                    if (classes.isNotEmpty()) {
-                        val nextDayObj = uiState.scheduleDays.find { it.dayIndex == candidateIdx }
-                        val dName = nextDayObj?.shortName?.let { getDayFullName(it) } ?: "Next Day"
-                        result = Triple(candidateIdx, dName, Pair(classes.size, classes.first()))
-                        break
-                    }
-                }
-                result
-            }
-            nextDayIdxFound = nextPreview?.first
-
-            val firstClass = nextPreview?.third?.second
-            val firstTime = firstClass?.timeSlot?.split("-", "–")?.firstOrNull()?.trim()
-            val firstCourse = firstClass?.courseName?.let {
-                if (it.contains("(")) it.substringBefore("(").trim() else it
-            }
-
-            RoutineDayEmptyCard(
-                isDark = isDark,
-                dayName = getDayFullName(selectedDay.shortName),
-                nextDayName = nextPreview?.second,
-                nextDayClassCount = nextPreview?.third?.first ?: 0,
-                nextDayFirstTime = firstTime,
-                nextDayFirstCourse = firstCourse,
-                onJumpToNextDay = nextDayIdxFound?.let { targetIdx ->
-                    { onDaySelected(targetIdx) }
-                },
-                onAddClass = onOpenAddClass
-            )
         }
 
         Spacer(modifier = Modifier.height(80.dp))
@@ -2495,12 +2584,12 @@ internal fun findConflictingClass(
 
 internal fun heroGradientForVariant(variant: CardColorVariant): Triple<Color, Color, Color> {
     return when (variant) {
-        CardColorVariant.BLUE -> Triple(Color(0xFF1D4ED8), Color(0xFF3B82F6), Color(0x591D4ED8))
-        CardColorVariant.GREEN -> Triple(Color(0xFF047857), Color(0xFF10B981), Color(0x59047857))
-        CardColorVariant.AMBER -> Triple(Color(0xFFB45309), Color(0xFFF59E0B), Color(0x59B45309))
-        CardColorVariant.PURPLE -> Triple(Color(0xFF6D28D9), Color(0xFF8B5CF6), Color(0x596D28D9))
-        CardColorVariant.ROSE -> Triple(Color(0xFFBE123C), Color(0xFFF43F5E), Color(0x59BE123C))
-        CardColorVariant.CYAN -> Triple(Color(0xFF0E7490), Color(0xFF06B6D4), Color(0x590E7490))
+        CardColorVariant.BLUE -> Triple(Color(0xFF0284C7), Color(0xFF38BDF8), Color(0x590284C7))   // Sapphire Sky
+        CardColorVariant.GREEN -> Triple(Color(0xFF0D9488), Color(0xFF2DD4BF), Color(0x590D9488))  // Jade Teal
+        CardColorVariant.AMBER -> Triple(Color(0xFFEA580C), Color(0xFFFB923C), Color(0x59EA580C))  // Sunset Coral
+        CardColorVariant.PURPLE -> Triple(Color(0xFF4F46E5), Color(0xFF818CF8), Color(0x594F46E5)) // Royal Indigo
+        CardColorVariant.ROSE -> Triple(Color(0xFFBE185D), Color(0xFFF472B6), Color(0x59BE185D))   // Velvet Rose
+        CardColorVariant.CYAN -> Triple(Color(0xFF7C3AED), Color(0xFFC084FC), Color(0x597C3AED))   // Electric Orchid
     }
 }
 
@@ -2567,6 +2656,63 @@ internal fun formatWeekDayLegend(
         "$classCount $noun on $dateSuffix"
     } else {
         "No classes on $dateSuffix"
+    }
+}
+
+internal fun computeDayStripPillOffsetDp(
+    totalWidthDp: Float,
+    slotGapDp: Float,
+    slotCount: Int,
+    selectedSlotIndex: Int
+): Float {
+    if (slotCount <= 0 || totalWidthDp <= 0f) return 0f
+    val safeGap = slotGapDp.coerceAtLeast(0f)
+    val safeIndex = selectedSlotIndex.coerceIn(0, slotCount - 1)
+    val slotWidth = ((totalWidthDp - safeGap * (slotCount - 1)) / slotCount).coerceAtLeast(0f)
+    return (slotWidth + safeGap) * safeIndex
+}
+
+internal fun resolveDaySwitchDirection(
+    scheduleDays: List<DayModel>,
+    initialDayIndex: Int,
+    targetDayIndex: Int
+): Int {
+    val initialSlot = scheduleDays.indexOfFirst { it.dayIndex == initialDayIndex }
+    val targetSlot = scheduleDays.indexOfFirst { it.dayIndex == targetDayIndex }
+    return if (initialSlot >= 0 && targetSlot >= 0) {
+        if (targetSlot >= initialSlot) 1 else -1
+    } else if (targetDayIndex >= initialDayIndex) {
+        1
+    } else {
+        -1
+    }
+}
+
+internal fun consumeHorizontalDayDragStep(
+    accumulatedDragPx: Float,
+    thresholdPx: Float,
+    currentSlotIndex: Int,
+    slotCount: Int
+): Pair<Int?, Float> {
+    if (thresholdPx <= 0f || slotCount <= 1 || currentSlotIndex !in 0 until slotCount) {
+        return null to 0f
+    }
+    return when {
+        accumulatedDragPx <= -thresholdPx -> {
+            if (currentSlotIndex < slotCount - 1) {
+                (currentSlotIndex + 1) to (accumulatedDragPx + thresholdPx)
+            } else {
+                null to 0f
+            }
+        }
+        accumulatedDragPx >= thresholdPx -> {
+            if (currentSlotIndex > 0) {
+                (currentSlotIndex - 1) to (accumulatedDragPx - thresholdPx)
+            } else {
+                null to 0f
+            }
+        }
+        else -> null to accumulatedDragPx
     }
 }
 
@@ -3025,6 +3171,7 @@ internal enum class CardColorVariant(
                 2 -> AMBER
                 3 -> PURPLE
                 4 -> ROSE
+                5 -> CYAN
                 else -> BLUE
             }
         }
@@ -3110,7 +3257,7 @@ private fun AddClassBottomSheetContent(
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showSingleDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showDeleteOptionsDialog by remember { mutableStateOf(false) }
-    var selectedAccentIndex by remember(editingClass) { mutableStateOf(initialColor.coerceIn(0, 4)) }
+    var selectedAccentIndex by remember(editingClass) { mutableStateOf(initialColor.coerceIn(0, 5)) }
     val initialReminderMinutes = remember(editingClass) { editingClass?.reminderMinutes }
     val initialReminderNote = remember(editingClass) { editingClass?.reminderNote ?: "" }
     val initialClassType = remember(editingClass) { editingClass?.classType?.ifBlank { "Theory" } ?: "Theory" }
@@ -3124,11 +3271,12 @@ private fun AddClassBottomSheetContent(
 
     val accentPalettes = remember {
         listOf(
-            listOf(Color(0xFF3B82F6), Color(0xFF6366F1)), // Electric Blue / Indigo
-            listOf(Color(0xFF10B981), Color(0xFF059669)), // Emerald Green
-            listOf(Color(0xFFF59E0B), Color(0xFFEA580C)), // Amber Orange
-            listOf(Color(0xFF8B5CF6), Color(0xFF7C3AED)), // Royal Violet
-            listOf(Color(0xFFF43F5E), Color(0xFFE11D48))  // Coral Rose
+            listOf(Color(0xFF0284C7), Color(0xFF38BDF8)), // Sapphire Sky
+            listOf(Color(0xFF0D9488), Color(0xFF2DD4BF)), // Jade Teal
+            listOf(Color(0xFFEA580C), Color(0xFFFB923C)), // Sunset Coral
+            listOf(Color(0xFF4F46E5), Color(0xFF818CF8)), // Royal Indigo
+            listOf(Color(0xFFBE185D), Color(0xFFF472B6)), // Velvet Rose
+            listOf(Color(0xFF7C3AED), Color(0xFFC084FC))  // Electric Orchid
         )
     }
     val currentPalette = accentPalettes[selectedAccentIndex.coerceIn(0, accentPalettes.size - 1)]
@@ -3669,14 +3817,14 @@ private fun AddClassBottomSheetContent(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AutoAwesome,
+                                imageVector = Icons.Rounded.DocumentScanner,
                                 contentDescription = null,
-                                tint = if (!isManualMode) Color(0xFF0284C7)
+                                tint = if (!isManualMode) currentPalette.first()
                                 else if (isDark) Color(0xFF94A3B8) else Color(0xFF64748B),
                                 modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = "AI Routine Scan",
+                                text = "Routine Scan",
                                 fontFamily = PlusJakartaSansFontFamily,
                                 fontSize = 13.sp,
                                 fontWeight = if (!isManualMode) FontWeight.Bold else FontWeight.SemiBold,
@@ -3686,39 +3834,6 @@ private fun AddClassBottomSheetContent(
                         }
                     }
                 }
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            // Subtle Delete/Reset Routine Action Button
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (isDark) Color(0x1FEF4444) else Color(0x14EF4444))
-                    .border(
-                        1.dp,
-                        if (isDark) Color(0x33EF4444) else Color(0x26EF4444),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        if (editingClass != null) {
-                            showDeleteOptionsDialog = true
-                        } else {
-                            showDeleteConfirmDialog = true
-                        }
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete Routine",
-                    tint = if (isDark) Color(0xFFF87171) else Color(0xFFDC2626),
-                    modifier = Modifier.size(18.dp)
-                )
             }
         }
     }
@@ -4637,7 +4752,7 @@ private fun AddClassBottomSheetContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.AutoAwesome,
+                                imageVector = Icons.Rounded.DocumentScanner,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(20.dp)
