@@ -438,11 +438,16 @@ class LoginActivity : AppCompatActivity() {
         val isStudent = selectedRole == "Student"
         val savedId = if (isStudent) sessionManager.savedStudentId else sessionManager.savedTeacherId
         val rememberEnabled = sessionManager.isRememberMeEnabled(selectedRole)
+        val savedPass = if (rememberEnabled) {
+            if (isStudent) sessionManager.savedStudentPassword else sessionManager.savedTeacherPassword
+        } else {
+            ""
+        }
 
         binding.cbRememberMe.isChecked = rememberEnabled || savedId.isEmpty()
 
         binding.etIdInput.setText(savedId)
-        binding.etPasswordInput.setText("")
+        binding.etPasswordInput.setText(savedPass)
 
         if (savedId.isNotEmpty()) {
             binding.etIdInput.setSelection(savedId.length)
@@ -1332,9 +1337,9 @@ class LoginActivity : AppCompatActivity() {
 
         if (remember) {
             if (selectedRole == "Teacher") {
-                sessionManager.saveTeacherCredentials(inputIdOrEmail, "")
+                sessionManager.saveTeacherCredentials(inputIdOrEmail, inputPassword)
             } else {
-                sessionManager.saveStudentCredentials(inputIdOrEmail, "")
+                sessionManager.saveStudentCredentials(inputIdOrEmail, inputPassword)
             }
         } else {
             if (selectedRole == "Teacher") {

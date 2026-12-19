@@ -6,6 +6,7 @@ import android.util.Log;
 
 import androidx.appcompat.app.AppCompatDelegate;
 
+import com.example.crconnect.core.security.CredentialVault;
 import com.example.crconnect.student.RoutineRepository;
 
 public class SessionManager {
@@ -37,10 +38,12 @@ public class SessionManager {
     private static final String KEY_REMEMBER_STUDENT_ENABLED = "remember_student_enabled";
     private static final String KEY_REMEMBER_STUDENT_ID = "remember_student_id";
     private static final String KEY_REMEMBER_STUDENT_PASS = "remember_student_pass";
+    private static final String KEY_REMEMBER_STUDENT_PASS_ENC = "remember_student_pass_enc";
 
     private static final String KEY_REMEMBER_TEACHER_ENABLED = "remember_teacher_enabled";
     private static final String KEY_REMEMBER_TEACHER_ID = "remember_teacher_id";
     private static final String KEY_REMEMBER_TEACHER_PASS = "remember_teacher_pass";
+    private static final String KEY_REMEMBER_TEACHER_PASS_ENC = "remember_teacher_pass_enc";
 
     private final SharedPreferences pref;
     private final SharedPreferences.Editor editor;
@@ -273,6 +276,12 @@ public class SessionManager {
         editor.putBoolean(KEY_REMEMBER_STUDENT_ENABLED, true);
         editor.putString(KEY_REMEMBER_STUDENT_ID, idOrEmail);
         editor.remove(KEY_REMEMBER_STUDENT_PASS);
+        if (password != null && !password.isEmpty()) {
+            String encrypted = CredentialVault.encrypt(password);
+            if (!encrypted.isEmpty()) {
+                editor.putString(KEY_REMEMBER_STUDENT_PASS_ENC, encrypted);
+            }
+        }
         editor.apply();
     }
 
@@ -280,6 +289,7 @@ public class SessionManager {
         editor.putBoolean(KEY_REMEMBER_STUDENT_ENABLED, false);
         editor.remove(KEY_REMEMBER_STUDENT_ID);
         editor.remove(KEY_REMEMBER_STUDENT_PASS);
+        editor.remove(KEY_REMEMBER_STUDENT_PASS_ENC);
         editor.apply();
     }
 
@@ -287,6 +297,12 @@ public class SessionManager {
         editor.putBoolean(KEY_REMEMBER_TEACHER_ENABLED, true);
         editor.putString(KEY_REMEMBER_TEACHER_ID, idOrEmail);
         editor.remove(KEY_REMEMBER_TEACHER_PASS);
+        if (password != null && !password.isEmpty()) {
+            String encrypted = CredentialVault.encrypt(password);
+            if (!encrypted.isEmpty()) {
+                editor.putString(KEY_REMEMBER_TEACHER_PASS_ENC, encrypted);
+            }
+        }
         editor.apply();
     }
 
@@ -294,6 +310,7 @@ public class SessionManager {
         editor.putBoolean(KEY_REMEMBER_TEACHER_ENABLED, false);
         editor.remove(KEY_REMEMBER_TEACHER_ID);
         editor.remove(KEY_REMEMBER_TEACHER_PASS);
+        editor.remove(KEY_REMEMBER_TEACHER_PASS_ENC);
         editor.apply();
     }
 
@@ -309,7 +326,7 @@ public class SessionManager {
     }
 
     public String getSavedStudentPassword() {
-        return "";
+        return CredentialVault.decrypt(pref.getString(KEY_REMEMBER_STUDENT_PASS_ENC, ""));
     }
 
     public String getSavedTeacherId() {
@@ -317,7 +334,7 @@ public class SessionManager {
     }
 
     public String getSavedTeacherPassword() {
-        return "";
+        return CredentialVault.decrypt(pref.getString(KEY_REMEMBER_TEACHER_PASS_ENC, ""));
     }
 
     public void logoutUser() {
