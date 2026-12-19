@@ -237,7 +237,7 @@ fun RoutineTab(
         getDynamicGreetingSubtitle(cal, uiState)
     }
 
-    val upNextInfo = remember(currentTimeMillis, uiState.classMap, uiState.selectedDayIndex) {
+    val upNextInfo = remember(currentTimeMillis, uiState.classMap, uiState.selectedDayIndex, uiState.currentWeekOffset) {
         getUpNextClassInfo(uiState, currentTimeMillis)
     }
 
@@ -2618,6 +2618,21 @@ internal fun computeHeroRingDisplay(
     if (lowerPill.contains("done") || lowerPill.contains("completed") || lowerLabel.contains("completed")) {
         return HeroRingDisplay(topText = "Done", subText = "", progress = 1f)
     }
+    if (lowerPill.contains("past") || lowerPill.contains("ended") || lowerLabel.startsWith("past")) {
+        return HeroRingDisplay(topText = "Ended", subText = "", progress = 1f)
+    }
+    val dmMatch = Regex("""(\d+)\s*d(?:\s*(\d+)\s*h)?""", RegexOption.IGNORE_CASE).find(statusPill)
+    if (dmMatch != null) {
+        val days = dmMatch.groupValues[1].toIntOrNull() ?: 0
+        val hours = dmMatch.groupValues[2].toIntOrNull() ?: 0
+        val totalHours = days * 24 + hours
+        val progress = (1f - (totalHours / 168f)).coerceIn(0.15f, 0.85f)
+        return HeroRingDisplay(
+            topText = "${days}d",
+            subText = if (hours > 0) "${hours}h" else "left",
+            progress = progress
+        )
+    }
     val hmMatch = Regex("""(\d+)\s*h(?:\s*(\d+)\s*m)?""", RegexOption.IGNORE_CASE).find(statusPill)
     if (hmMatch != null) {
         val hours = hmMatch.groupValues[1].toIntOrNull() ?: 0
@@ -2637,7 +2652,7 @@ internal fun computeHeroRingDisplay(
         return HeroRingDisplay(topText = "${mins}m", subText = "left", progress = progress)
     }
     if (lowerLabel.contains("scheduled")) {
-        return HeroRingDisplay(topText = "Done", subText = "", progress = 1f)
+        return HeroRingDisplay(topText = "Soon", subText = "", progress = 0.25f)
     }
     return HeroRingDisplay(topText = "Ready", subText = "", progress = 0.65f)
 }
@@ -2886,7 +2901,7 @@ private fun getUpNextClassInfo(uiState: StudentPortalUiState, currentTimeMillis:
 
     val todayIdx = getTodayDayIndex()
     val selectedIdx = uiState.selectedDayIndex
-    val isTodaySelected = selectedIdx == todayIdx
+    val isTodaySelected = uiState.currentWeekOffset == 0 && selectedIdx == todayIdx
 
     val cal = Calendar.getInstance().apply { timeInMillis = currentTimeMillis }
     val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
@@ -3022,10 +3037,34 @@ private fun getUpNextClassInfo(uiState: StudentPortalUiState, currentTimeMillis:
 
         val firstClass = selectedClasses.first()
         val variant = firstClass.colorIndex?.let { CardColorVariant.forPaletteIndex(it) } ?: CardColorVariant.forCourse(firstClass.courseName, isLive = false)
+        val dayDelta = (uiState.currentWeekOffset * 7) + (selectedIdx - todayIdx)
+        val firstStartMins = startMinutes(firstClass.timeSlot)
+        val remainingMins = (dayDelta * 1440) + firstStartMins - currentMinutes
+        val isPastDay = dayDelta < 0 || (dayDelta == 0 && remainingMins < 0)
+        val scheduledLabel = if (isPastDay) {
+            "PAST · ${dayName.uppercase(Locale.ROOT)}"
+        } else {
+            "SCHEDULED FOR ${dayName.uppercase(Locale.ROOT)}"
+        }
+        val scheduledPill = when {
+            isPastDay -> "Ended"
+            remainingMins >= 1440 -> {
+                val days = remainingMins / 1440
+                val remHours = (remainingMins % 1440) / 60
+                if (remHours > 0) "Starts in ${days}d ${remHours}h" else "Starts in ${days}d"
+            }
+            remainingMins >= 60 -> {
+                val hours = remainingMins / 60
+                val mins = remainingMins % 60
+                if (mins > 0) "Starts in ${hours}h ${mins}m" else "Starts in ${hours}h"
+            }
+            remainingMins > 0 -> "Starts in ${remainingMins}m"
+            else -> "Soon"
+        }
         return UpNextInfo(
             classModel = firstClass,
-            statusLabel = "SCHEDULED FOR ${dayName.uppercase(Locale.ROOT)}",
-            statusPill = "${selectedClasses.size} ${if (selectedClasses.size == 1) "class" else "classes"}",
+            statusLabel = scheduledLabel,
+            statusPill = scheduledPill,
             isHappeningNow = false,
             roomBadgeTitle = "ROOM",
             roomBadgeValue = extractCleanRoomNumber(firstClass.room),

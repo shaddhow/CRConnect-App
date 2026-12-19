@@ -88,26 +88,38 @@ fun getTodayOffsetFromSunday(): Int {
     }
 }
 
-fun getClassTimingStatus(dayIndex: Int, timeSlot: String): ClassTimingStatus {
-    val todayOffset = getTodayOffsetFromSunday()
-    val classDayOffset = getDayOffsetFromSunday(dayIndex)
+fun resolveClassTimingStatus(
+    dayIndex: Int,
+    todayDayIndex: Int,
+    currentMinutes: Int,
+    startMins: Int,
+    endMins: Int,
+    weekOffset: Int = 0
+): ClassTimingStatus {
+    if (weekOffset < 0) return ClassTimingStatus.PAST
+    if (weekOffset > 0) return ClassTimingStatus.FUTURE
 
-    if (classDayOffset < todayOffset) {
-        return ClassTimingStatus.PAST
-    } else if (classDayOffset > todayOffset) {
-        return ClassTimingStatus.FUTURE
-    } else {
-        val cal = Calendar.getInstance()
-        val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
-        val startMins = startMinutes(timeSlot)
-        val endMins = endMinutes(timeSlot)
-
-        return when {
-            currentMinutes < startMins -> ClassTimingStatus.FUTURE
-            currentMinutes > endMins -> ClassTimingStatus.PAST
-            else -> ClassTimingStatus.LIVE_NOW
-        }
+    // Routine week runs Sat (0) -> Sun (1) -> ... -> Fri (6)
+    return when {
+        dayIndex < todayDayIndex -> ClassTimingStatus.PAST
+        dayIndex > todayDayIndex -> ClassTimingStatus.FUTURE
+        currentMinutes < startMins -> ClassTimingStatus.FUTURE
+        currentMinutes > endMins -> ClassTimingStatus.PAST
+        else -> ClassTimingStatus.LIVE_NOW
     }
+}
+
+fun getClassTimingStatus(dayIndex: Int, timeSlot: String, weekOffset: Int = 0): ClassTimingStatus {
+    val cal = Calendar.getInstance()
+    val currentMinutes = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    return resolveClassTimingStatus(
+        dayIndex = dayIndex,
+        todayDayIndex = getTodayDayIndex(),
+        currentMinutes = currentMinutes,
+        startMins = startMinutes(timeSlot),
+        endMins = endMinutes(timeSlot),
+        weekOffset = weekOffset
+    )
 }
 
 data class ClassTimeRange(

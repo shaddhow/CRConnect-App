@@ -31,9 +31,22 @@ class RoutineHeroWeekTest {
         assertEquals("left", minsOnly.subText)
         assertTrue(minsOnly.progress in 0.35f..0.96f)
 
-        val done = computeHeroRingDisplay("Done", "SCHEDULED FOR TUESDAY", false, null, hasClass = true)
+        val done = computeHeroRingDisplay("Done", "TODAY'S SCHEDULE", false, null, hasClass = true)
         assertEquals("Done", done.topText)
         assertEquals(1f, done.progress, 0.001f)
+
+        val scheduledFuture = computeHeroRingDisplay("2 classes", "SCHEDULED FOR SUNDAY", false, null, hasClass = true)
+        assertEquals("Soon", scheduledFuture.topText)
+        assertTrue(scheduledFuture.progress < 0.5f)
+
+        val daysAndHours = computeHeroRingDisplay("Starts in 1d 22h", "SCHEDULED FOR SUNDAY", false, null, hasClass = true)
+        assertEquals("1d", daysAndHours.topText)
+        assertEquals("22h", daysAndHours.subText)
+        assertTrue(daysAndHours.progress in 0.15f..0.85f)
+
+        val pastDay = computeHeroRingDisplay("Ended", "PAST · MONDAY", false, null, hasClass = true)
+        assertEquals("Ended", pastDay.topText)
+        assertEquals(1f, pastDay.progress, 0.001f)
     }
 
     @Test

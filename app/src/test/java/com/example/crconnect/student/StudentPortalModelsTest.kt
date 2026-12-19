@@ -138,4 +138,40 @@ class StudentPortalModelsTest {
         assertEquals(true, negativeInput.isSafe)
         assertEquals("Awaiting first class", negativeInput.summaryText)
     }
+
+    @Test
+    fun resolveClassTimingStatus_respectsSatToFriWeekOrderAndWeekOffset() {
+        // On Saturday (todayDayIndex = 0) at 09:30 AM (570 mins):
+        // Sunday (dayIndex = 1) must be FUTURE, not PAST
+        assertEquals(
+            ClassTimingStatus.FUTURE,
+            resolveClassTimingStatus(dayIndex = 1, todayDayIndex = 0, currentMinutes = 570, startMins = 495, endMins = 585, weekOffset = 0)
+        )
+        // Same-day timing checks
+        assertEquals(
+            ClassTimingStatus.FUTURE,
+            resolveClassTimingStatus(dayIndex = 0, todayDayIndex = 0, currentMinutes = 480, startMins = 495, endMins = 585, weekOffset = 0)
+        )
+        assertEquals(
+            ClassTimingStatus.LIVE_NOW,
+            resolveClassTimingStatus(dayIndex = 0, todayDayIndex = 0, currentMinutes = 510, startMins = 495, endMins = 585, weekOffset = 0)
+        )
+        assertEquals(
+            ClassTimingStatus.PAST,
+            resolveClassTimingStatus(dayIndex = 0, todayDayIndex = 0, currentMinutes = 600, startMins = 495, endMins = 585, weekOffset = 0)
+        )
+        // Earlier day in same week is PAST; weekOffset > 0 is FUTURE; weekOffset < 0 is PAST
+        assertEquals(
+            ClassTimingStatus.PAST,
+            resolveClassTimingStatus(dayIndex = 0, todayDayIndex = 2, currentMinutes = 500, startMins = 495, endMins = 585, weekOffset = 0)
+        )
+        assertEquals(
+            ClassTimingStatus.FUTURE,
+            resolveClassTimingStatus(dayIndex = 0, todayDayIndex = 2, currentMinutes = 500, startMins = 495, endMins = 585, weekOffset = 1)
+        )
+        assertEquals(
+            ClassTimingStatus.PAST,
+            resolveClassTimingStatus(dayIndex = 5, todayDayIndex = 2, currentMinutes = 500, startMins = 495, endMins = 585, weekOffset = -1)
+        )
+    }
 }
