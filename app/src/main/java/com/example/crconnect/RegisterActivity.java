@@ -243,14 +243,19 @@ public class RegisterActivity extends AppCompatActivity {
         if (spinnerTeacherDept != null) spinnerTeacherDept.setAdapter(deptAdapter);
 
         // Configure Google Play Services Document Scanner API
-        GmsDocumentScannerOptions scannerOptions = new GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(true)
-            .setPageLimit(1)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build();
+        try {
+            GmsDocumentScannerOptions scannerOptions = new GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(true)
+                .setPageLimit(1)
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                .build();
 
-        documentScanner = GmsDocumentScanning.getClient(scannerOptions);
+            documentScanner = GmsDocumentScanning.getClient(scannerOptions);
+        } catch (Exception e) {
+            Log.e("RegisterActivity", "Document scanner init failed", e);
+            documentScanner = null;
+        }
 
         docScannerLauncher = registerForActivityResult(
             new ActivityResultContracts.StartIntentSenderForResult(),
@@ -603,7 +608,10 @@ public class RegisterActivity extends AppCompatActivity {
     }
 
     private void launchDocumentScanner() {
-        if (documentScanner == null) return;
+        if (documentScanner == null) {
+            CustomToast.show(this, "ID card scanner is unavailable on this device.");
+            return;
+        }
 
         documentScanner.getStartScanIntent(this)
             .addOnSuccessListener(intentSender -> docScannerLauncher.launch(new IntentSenderRequest.Builder(intentSender).build()))
